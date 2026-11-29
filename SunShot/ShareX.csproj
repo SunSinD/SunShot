@@ -14,10 +14,13 @@
     <ApplicationUseCompatibleTextRendering>false</ApplicationUseCompatibleTextRendering>
     <ApplicationDefaultFont>Microsoft Sans Serif, 8.25pt</ApplicationDefaultFont>
     <CETCompat>false</CETCompat>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Win32.Interoperability" />
     <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ChineseV6Small" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.Views.WindowsForms" />
     <PackageReference Include="ZXing.Net" />
@@ -54,5 +57,7 @@
   </ItemGroup>
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.Globalization.UseNls" Value="true" />
+    <InternalsVisibleTo Include="SunShot.CoreChecks" />
+    <InternalsVisibleTo Include="Regression" />
   </ItemGroup>
 </Project>

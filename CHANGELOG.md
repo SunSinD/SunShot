@@ -1,5 +1,15 @@
 # Changes
 
+## 0.2.0 (2026-11-28)
+
+- Built in offline OCR powered by PaddleOCR (PP OCRv6 small). It reads small text, code, French accents and symbols accurately without Windows language packs. Existing profiles switch to PaddleOCR automatically.
+- Redesigned OCR window with an interactive image preview. Click any detected text box to copy that line, hold Ctrl and click to select multiple lines, scroll to zoom and drag to pan.
+- Paragraphs are now separated by a blank line by default. Single line and Paragraphs can be toggled right in the OCR window without running OCR again.
+- Added Open and Paste buttons directly in the OCR window, plus keyboard shortcuts and saved window layout.
+- Windows OCR stays available in OCR settings for languages like Russian, Arabic, Hebrew and Korean.
+- Added optional Vulkan GPU mode (off by default) and custom model folder support in **Task settings > Capture > OCR**.
+- Updated the OCR and service link window titles to SunShot and removed broken help links.
+
 ## 0.1.3 (2026-11-19)
 
 - When a hotkey uses Print Screen alone, SunShot now gets the key even if Windows has it set to open the Snipping Tool. No Windows setting is changed. You can turn this off in **Application settings > General**.

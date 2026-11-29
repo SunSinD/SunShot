@@ -67,6 +67,8 @@ $notices = [ordered]@{
     '^Microsoft\.WindowsDesktop\.App\.Runtime\.win-x64/' = @('Additional/WindowsDesktop.txt')
     '^Microsoft\.Windows\.SDK\.NET\.Ref/' = @('Additional/Microsoft.Windows.SDK.NET.txt')
     '^OpenTK(\.[^/]+)?/' = @('Additional/OpenTK.txt')
+    '^Sdcb\.SimdPaddleOCR\.Models\.[^/]+/' = @('Additional/SimdPaddleOCR.txt', 'PaddleOCR_license.txt')
+    '^Sdcb\.SimdPaddleOCR(\.[^/]+)?/' = @('Additional/SimdPaddleOCR.txt')
     '^SharpGen\.Runtime(\.COM)?/' = @('Additional/SharpGen.txt')
     '^SQLitePCLRaw\.[^/]+/' = @('Additional/SQLitePCLRaw.txt')
     '^SSH\.NET/' = @('Additional/SSH.NET.txt')
@@ -143,6 +145,10 @@ $required = [ordered]@{
     'OpenTK.redist.glfw/' = @('/COPYING.md')
     'SQLitePCLRaw.lib.e_sqlite3/' = @('Licenses/Additional/SQLitePCLRaw.txt')
     'Microsoft.Windows.SDK.NET.Ref/' = @('Licenses/Additional/Microsoft.Windows.SDK.NET.txt')
+    'Sdcb.SimdPaddleOCR/' = @('Licenses/Additional/SimdPaddleOCR.txt')
+    'Sdcb.SimdPaddleOCR.ModelProvider/' = @('Licenses/Additional/SimdPaddleOCR.txt')
+    'Sdcb.SimdPaddleOCR.Models.ChineseV6Small/' = @('Licenses/Additional/SimdPaddleOCR.txt', 'Licenses/PaddleOCR_license.txt')
+    'Sdcb.SimdPaddleOCR.Models.TextLineOrientation/' = @('Licenses/Additional/SimdPaddleOCR.txt', 'Licenses/PaddleOCR_license.txt')
 }
 foreach ($prefix in $required.Keys) {
     $entry = @($inventory | Where-Object { $_.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })

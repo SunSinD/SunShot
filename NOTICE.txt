@@ -1,11 +1,15 @@
-SunShot 0.1.3
+SunShot 0.2.0
 Copyright (c) 2026 SunSinD
 
 Based on ShareX 21.0.0 (commit d2502561).
 Copyright (c) 2007-2026 ShareX Team and contributors.
 
 SunSinD modified ShareX starting 2026-11-08: branding, menus, settings import,
-updates, packaging and bug fixes. The git history lists every change.
+OCR engine and window, updates, packaging and bug fixes. The git history lists
+every change.
+
+Built in OCR uses Sdcb.SimdPaddleOCR (including SimdOnnx) and PaddleOCR PP OCRv6
+small models under the Apache 2.0 license.
 
 SunShot is an independent project. Original notices and third-party licenses
 are kept in LICENSE.txt and the Licenses folder.

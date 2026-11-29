@@ -410,6 +410,7 @@ namespace ShareX
                 DebugHelper.WriteLine($"{AppName} closing.");
 
                 WatchFolderManager?.Dispose();
+                OCRHelper.Shutdown();
                 SettingManager.HistoryClose();
                 SettingManager.SaveAllSettings();
 

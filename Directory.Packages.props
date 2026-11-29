@@ -10,6 +10,10 @@
     <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="10.0.14" />
     <PackageVersion Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageVersion Include="Sdcb.SimdPaddleOCR" Version="2.2.0" />
+    <PackageVersion Include="Sdcb.SimdPaddleOCR.ModelProvider" Version="1.0.0" />
+    <PackageVersion Include="Sdcb.SimdPaddleOCR.Models.ChineseV6Small" Version="1.0.0" />
+    <PackageVersion Include="Sdcb.SimdPaddleOCR.Models.TextLineOrientation" Version="1.0.0" />
     <PackageVersion Include="SkiaSharp.Views.WindowsForms" Version="3.119.4" />
     <PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
     <PackageVersion Include="SSH.NET" Version="2026.0.0" />

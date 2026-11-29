@@ -23,20 +23,35 @@
 
 #endregion License Information (GPL v3)
 
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace ShareX
 {
+    public enum OCREngine
+    {
+        PaddleOCR,
+        WindowsOCR
+    }
+
     public class OCROptions
     {
+        public OCREngine Engine { get; set; } = OCREngine.PaddleOCR;
         public string Language { get; set; } = "en";
         public float ScaleFactor { get; set; } = 2f;
         public bool SingleLine { get; set; } = false;
+        public bool SeparateParagraphs { get; set; } = true;
+        public bool UseGpu { get; set; } = false;
+        public string CustomModelFolder { get; set; } = "";
         public bool Silent { get; set; } = false;
         public bool AutoCopy { get; set; } = false;
         public List<ServiceLink> ServiceLinks { get; set; } = DefaultServiceLinks;
         public bool CloseWindowAfterOpeningServiceLink { get; set; } = false;
         public int SelectedServiceLink { get; set; } = 0;
+        public int WindowWidth { get; set; } = 0;
+        public int WindowHeight { get; set; } = 0;
+        public int SplitterDistance { get; set; } = 0;
 
         public static List<ServiceLink> DefaultServiceLinks => new List<ServiceLink>()
         {
@@ -47,5 +62,76 @@ namespace ShareX
             new ServiceLink("DuckDuckGo", "https://duckduckgo.com/?q={0}"),
             new ServiceLink("DeepL", "https://www.deepl.com/translator#auto/en/{0}")
         };
+
+        public void Normalize()
+        {
+            if (!Enum.IsDefined(typeof(OCREngine), Engine))
+            {
+                Engine = OCREngine.PaddleOCR;
+            }
+
+            if (string.IsNullOrWhiteSpace(Language))
+            {
+                Language = "en";
+            }
+
+            if (float.IsNaN(ScaleFactor) || float.IsInfinity(ScaleFactor) || ScaleFactor < 1f)
+            {
+                ScaleFactor = 2f;
+            }
+            else if (ScaleFactor > 4f)
+            {
+                ScaleFactor = 4f;
+            }
+
+            CustomModelFolder = CustomModelFolder?.Trim() ?? "";
+
+            if (ServiceLinks == null)
+            {
+                ServiceLinks = DefaultServiceLinks;
+            }
+            else
+            {
+                ServiceLinks.RemoveAll(link => link == null);
+            }
+
+            if (ServiceLinks.Count == 0)
+            {
+                SelectedServiceLink = 0;
+            }
+            else if (SelectedServiceLink < 0 || SelectedServiceLink >= ServiceLinks.Count)
+            {
+                SelectedServiceLink = 0;
+            }
+
+            if (WindowWidth < 0) WindowWidth = 0;
+            if (WindowHeight < 0) WindowHeight = 0;
+            if (SplitterDistance < 0) SplitterDistance = 0;
+        }
+
+        public OCROptions CloneSnapshot()
+        {
+            OCROptions copy = new OCROptions
+            {
+                Engine = Engine,
+                Language = Language,
+                ScaleFactor = ScaleFactor,
+                SingleLine = SingleLine,
+                SeparateParagraphs = SeparateParagraphs,
+                UseGpu = UseGpu,
+                CustomModelFolder = CustomModelFolder,
+                Silent = Silent,
+                AutoCopy = AutoCopy,
+                ServiceLinks = ServiceLinks?.Where(x => x != null).Select(x => new ServiceLink(x.Name, x.URL)).ToList() ?? DefaultServiceLinks,
+                CloseWindowAfterOpeningServiceLink = CloseWindowAfterOpeningServiceLink,
+                SelectedServiceLink = SelectedServiceLink,
+                WindowWidth = WindowWidth,
+                WindowHeight = WindowHeight,
+                SplitterDistance = SplitterDistance
+            };
+
+            copy.Normalize();
+            return copy;
+        }
     }
 }

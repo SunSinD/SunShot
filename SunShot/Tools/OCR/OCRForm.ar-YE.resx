@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!--
     Microsoft ResX Schema
@@ -136,7 +136,7 @@
     <value>الخدمة:</value>
   </data>
   <data name="$this.Text" xml:space="preserve">
-    <value>ShareX - التعرف على النصوص OCR</value>
+    <value>SunShot - التعرف على النصوص OCR</value>
   </data>
   <data name="cbSingleLine.Text" xml:space="preserve">
     <value>سطر واحد</value>

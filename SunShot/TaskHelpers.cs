@@ -1741,12 +1741,11 @@ namespace ShareX
         {
             if (taskSettings == null) taskSettings = TaskSettings.GetDefaultTaskSettings();
 
-            OCROptions options = taskSettings.CaptureSettingsReference.OCROptions;
+            OCROptions options = taskSettings.CaptureSettingsReference.OCROptions ?? new OCROptions();
+            options.Normalize();
 
             try
             {
-                OCRHelper.ThrowIfNotSupported();
-
                 if (bmp != null)
                 {
                     if (options.Silent)
@@ -1759,7 +1758,7 @@ namespace ShareX
                         {
                             form.ShowDialog();
 
-                            if (!string.IsNullOrEmpty(form.Result) && !string.IsNullOrEmpty(filePath))
+                            if (!form.SourceReplaced && !string.IsNullOrEmpty(form.Result) && !string.IsNullOrEmpty(filePath))
                             {
                                 string textFilePath = Path.ChangeExtension(filePath, "txt");
                                 File.WriteAllText(textFilePath, form.Result, Encoding.UTF8);
@@ -1780,9 +1779,10 @@ namespace ShareX
             {
                 if (taskSettings == null) taskSettings = TaskSettings.GetDefaultTaskSettings();
 
-                OCROptions options = taskSettings.CaptureSettingsReference.OCROptions;
+                OCROptions options = taskSettings.CaptureSettingsReference.OCROptions ?? new OCROptions();
+                options.Normalize();
 
-                string result = await OCRHelper.OCR(bmp, options.Language, options.ScaleFactor, options.SingleLine);
+                string result = await OCRHelper.OCR(bmp, options);
 
                 if (!string.IsNullOrEmpty(result))
                 {

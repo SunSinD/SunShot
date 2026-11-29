@@ -197,6 +197,8 @@ static class Regression
             await WatchedDirectory(root);
             await PendingCallback(root, false);
             await PendingCallback(root, true);
+            await OCRRegressionChecks.RunAsync(root, Check);
+            OCRHelper.Shutdown();
             Console.WriteLine($"{checks} assertions passed.");
         }
         finally

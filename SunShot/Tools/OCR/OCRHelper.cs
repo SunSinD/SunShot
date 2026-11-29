@@ -23,119 +23,82 @@
 
 #endregion License Information (GPL v3)
 
-using ShareX.HelpersLib;
-using ShareX.Properties;
 using System;
-using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Imaging;
-using System.IO;
-using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
-using Windows.Globalization;
-using Windows.Graphics.Imaging;
-using Windows.Media.Ocr;
-using Windows.Storage.Streams;
 
 namespace ShareX
 {
     public static class OCRHelper
     {
-        private const string SupportedVersion = "10.0.18362.0";
+        private static readonly PaddleOCREngineService PaddleService = new PaddleOCREngineService();
+        private static IWindowsOCRBackend windowsBackend = new WindowsOCREngine();
 
-        public static bool IsSupported
+        internal static IWindowsOCRBackend WindowsBackend
         {
-            get
-            {
-                return Helpers.OSVersion >= new Version(SupportedVersion);
-            }
+            get => windowsBackend;
+            set => windowsBackend = value ?? new WindowsOCREngine();
         }
 
-        public static OCRLanguage[] AvailableLanguages
-        {
-            get
-            {
-                ThrowIfNotSupported();
+        public static bool IsSupported => true;
 
-                return OcrEngine.AvailableRecognizerLanguages.Select(x => new OCRLanguage(x.DisplayName, x.LanguageTag)).ToArray();
-            }
-        }
+        public static bool IsWindowsOcrSupported => WindowsBackend.IsSupported;
+
+        public static OCRLanguage[] AvailableLanguages => WindowsBackend.GetAvailableLanguages();
 
         public static void ThrowIfNotSupported()
         {
-            if (!IsSupported)
+            // Built-in PaddleOCR works offline on all supported Windows versions (Windows 10 2004+ x64).
+        }
+
+        public static Task<OCRResult> Recognize(Bitmap bmp, OCROptions options = null, CancellationToken cancellationToken = default)
+        {
+            if (bmp == null) throw new ArgumentNullException(nameof(bmp));
+
+            OCROptions snapshot = options?.CloneSnapshot() ?? new OCROptions();
+
+            if (snapshot.Engine == OCREngine.WindowsOCR)
             {
-                throw new Exception(string.Format(Resources.OpticalCharacterRecognitionFeatureIsOnlyAvailableWithWindowsVersion0OrNewer, SupportedVersion));
+                return WindowsBackend.RecognizeAsync(bmp, snapshot.Language, snapshot.ScaleFactor, cancellationToken);
             }
+
+            return PaddleService.RecognizeAsync(bmp, snapshot, cancellationToken);
+        }
+
+        public static async Task<string> OCR(Bitmap bmp, OCROptions options, CancellationToken cancellationToken = default)
+        {
+            OCROptions snapshot = options?.CloneSnapshot() ?? new OCROptions();
+            OCRResult result = await Recognize(bmp, snapshot, cancellationToken).ConfigureAwait(false);
+            return result.GetText(snapshot.SingleLine, snapshot.SeparateParagraphs);
         }
 
         public static async Task<string> OCR(Bitmap bmp, string languageTag = "en", float scaleFactor = 1f, bool singleLine = false)
         {
-            ThrowIfNotSupported();
-
-            scaleFactor = Math.Max(scaleFactor, 1f);
-
-            return await Task.Run(async () =>
+            OCROptions options = new OCROptions
             {
-                using (Bitmap bmpScaled = ImageHelpers.ScaleImageFast(bmp, scaleFactor))
-                {
-                    return await OCRInternal(bmpScaled, languageTag, singleLine);
-                }
-            });
+                Engine = OCREngine.PaddleOCR,
+                Language = languageTag,
+                ScaleFactor = scaleFactor,
+                SingleLine = singleLine,
+                SeparateParagraphs = true
+            };
+
+            return await OCR(bmp, options).ConfigureAwait(false);
         }
 
-        private static async Task<string> OCRInternal(Bitmap bmp, string languageTag, bool singleLine = false)
+        public static void WarmupInBackground(OCROptions options = null)
         {
-            Language language = new Language(languageTag);
-
-            if (!OcrEngine.IsLanguageSupported(language))
+            OCROptions snapshot = options?.CloneSnapshot() ?? new OCROptions();
+            if (snapshot.Engine == OCREngine.PaddleOCR)
             {
-                throw new Exception($"{language.DisplayName} language is not available in this system for OCR.");
+                _ = PaddleService.WarmupAsync(snapshot);
             }
+        }
 
-            OcrEngine engine = OcrEngine.TryCreateFromLanguage(language);
-
-            using (InMemoryRandomAccessStream stream = new InMemoryRandomAccessStream())
-            {
-                bmp.Save(stream.AsStream(), ImageFormat.Bmp);
-                BitmapDecoder decoder = await BitmapDecoder.CreateAsync(stream);
-
-                using (SoftwareBitmap softwareBitmap = await decoder.GetSoftwareBitmapAsync())
-                {
-                    OcrResult ocrResult = await engine.RecognizeAsync(softwareBitmap);
-
-                    string separator;
-
-                    if (singleLine)
-                    {
-                        separator = " ";
-                    }
-                    else
-                    {
-                        separator = Environment.NewLine;
-                    }
-
-                    IEnumerable<string> lines;
-
-                    if (language.LanguageTag.StartsWith("zh", StringComparison.OrdinalIgnoreCase) || // Chinese
-                        language.LanguageTag.StartsWith("ja", StringComparison.OrdinalIgnoreCase)) // Japanese
-                    {
-                        // If CJK language then remove spaces between words.
-                        lines = ocrResult.Lines.Select(line => string.Concat(line.Words.Select(word => word.Text)));
-                    }
-                    else if (language.LayoutDirection == LanguageLayoutDirection.Rtl)
-                    {
-                        // If RTL language then reverse order of words.
-                        lines = ocrResult.Lines.Select(line => string.Join(" ", line.Words.Reverse().Select(word => word.Text)));
-                    }
-                    else
-                    {
-                        lines = ocrResult.Lines.Select(line => line.Text);
-                    }
-
-                    return string.Join(separator, lines);
-                }
-            }
+        public static void Shutdown()
+        {
+            PaddleService.Shutdown();
         }
     }
 }

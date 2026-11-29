@@ -6,6 +6,8 @@ The installer and portable ZIP include the self-contained .NET 10 runtime, Windo
 
 SQLite (`e_sqlite3.dll`) is public domain. SQLitePCLRaw is Apache-2.0; its license and notice are in `Licenses/Additional/SQLitePCLRaw.txt`.
 
+Built in OCR uses [Sdcb.SimdPaddleOCR](https://github.com/sdcb/SimdPaddleOCR) (including embedded [SimdOnnx](https://github.com/sdcb/SimdOnnx)) and [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) PP OCRv6 small and text line orientation models, all under the Apache 2.0 license. Their notices are in `Licenses/Additional/SimdPaddleOCR.txt` and `Licenses/PaddleOCR_license.txt`.
+
 FFmpeg is downloaded on request, not included in SunShot packages. SunShot pins [ShareX's FFmpeg 8.1 x64 archive](https://github.com/ShareX/FFmpeg/releases/tag/v8.1) and checks this SHA-256:
 
 ```

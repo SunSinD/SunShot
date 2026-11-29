@@ -29,7 +29,10 @@ using ShareX.ScreenCaptureLib;
 using ShareX.UploadersLib;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 
@@ -42,10 +45,25 @@ namespace ShareX
 
         private ToolStripDropDownItem tsmiImageFileUploaders, tsmiTextFileUploaders;
         private bool loaded;
+        private bool updatingOcrControls;
+        private Label lblCaptureOCREngine;
+        private ComboBox cbCaptureOCREngine;
+        private CheckBox cbCaptureOCRUseGpu;
+        private Label lblCaptureOCRCustomModelFolder;
+        private TextBox txtCaptureOCRCustomModelFolder;
+        private Button btnCaptureOCRCustomModelBrowse;
+        private Button btnCaptureOCRCustomModelClear;
+        private Label lblCaptureOCRModelHint;
+        private LinkLabel lnkCaptureOCRWindowsLanguages;
+        private Label lblCaptureOCRScaleFactor;
+        private NumericUpDown nudCaptureOCRScaleFactor;
+        private CheckBox cbCaptureOCRSingleLine;
+        private CheckBox cbCaptureOCRSeparateParagraphs;
 
         public TaskSettingsForm(TaskSettings hotkeySetting, bool isDefault = false)
         {
             InitializeComponent();
+            BuildOCRSettingsTab();
             ShareXResources.ApplyTheme(this, true);
 
             tsmiURLShorteners.Image = ShareXResources.IsDarkTheme ? Resources.edit_scale_white : Resources.edit_scale;
@@ -356,46 +374,43 @@ namespace ShareX
 
             #region OCR
 
-            OCROptions ocrOptions = TaskSettings.CaptureSettings.OCROptions;
+            OCROptions ocrOptions = TaskSettings.CaptureSettings.OCROptions ?? new OCROptions();
+            TaskSettings.CaptureSettings.OCROptions = ocrOptions;
+            ocrOptions.Normalize();
 
-            try
+            cbCaptureOCREngine.SelectedIndex = ocrOptions.Engine == OCREngine.WindowsOCR ? 1 : 0;
+            cbCaptureOCRUseGpu.Checked = ocrOptions.UseGpu;
+            txtCaptureOCRCustomModelFolder.Text = ocrOptions.CustomModelFolder;
+
+            OCRLanguage[] languages = OCRHelper.AvailableLanguages;
+            cbCaptureOCRDefaultLanguage.Items.Clear();
+
+            if (languages.Length > 0)
             {
-                OCRLanguage[] languages = OCRHelper.AvailableLanguages.OrderBy(x => x.DisplayName).ToArray();
+                cbCaptureOCRDefaultLanguage.Items.AddRange(languages);
 
-                if (languages.Length > 0)
+                int index = Array.FindIndex(languages, x => x.LanguageTag.Equals(ocrOptions.Language, StringComparison.OrdinalIgnoreCase));
+                if (index < 0 && !string.IsNullOrEmpty(ocrOptions.Language))
                 {
-                    cbCaptureOCRDefaultLanguage.Items.AddRange(languages);
+                    string prefix = ocrOptions.Language.Split('-')[0] + "-";
+                    index = Array.FindIndex(languages, x => x.LanguageTag.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+                }
 
-                    if (ocrOptions.Language == null)
-                    {
-                        cbCaptureOCRDefaultLanguage.SelectedIndex = 0;
-                        ocrOptions.Language = languages[0].LanguageTag;
-                    }
-                    else
-                    {
-                        int index = Array.FindIndex(languages, x => x.LanguageTag.Equals(ocrOptions.Language, StringComparison.OrdinalIgnoreCase));
-
-                        if (index >= 0)
-                        {
-                            cbCaptureOCRDefaultLanguage.SelectedIndex = index;
-                        }
-                        else
-                        {
-                            cbCaptureOCRDefaultLanguage.SelectedIndex = 0;
-                            ocrOptions.Language = languages[0].LanguageTag;
-                        }
-                    }
+                if (index >= 0)
+                {
+                    cbCaptureOCRDefaultLanguage.SelectedIndex = index;
                 }
             }
-            catch
-            {
-                cbCaptureOCRDefaultLanguage.Enabled = false;
-            }
+
+            nudCaptureOCRScaleFactor.SetValue((decimal)ocrOptions.ScaleFactor);
+            cbCaptureOCRSingleLine.Checked = ocrOptions.SingleLine;
+            cbCaptureOCRSeparateParagraphs.Checked = !ocrOptions.SingleLine && ocrOptions.SeparateParagraphs;
 
             cbCaptureOCRSilent.Checked = ocrOptions.Silent;
-            cbCaptureOCRAutoCopy.Enabled = !ocrOptions.Silent;
             cbCaptureOCRAutoCopy.Checked = ocrOptions.AutoCopy;
             cbCloseWindowAfterOpenServiceLink.Checked = ocrOptions.CloseWindowAfterOpeningServiceLink;
+
+            UpdateOCRSettingsControls();
 
             #endregion OCR
 
@@ -1388,23 +1403,374 @@ namespace ShareX
 
         #region OCR
 
-        private void cbCaptureOCRDefaultLanguage_SelectedIndexChanged(object sender, EventArgs e)
+        private void BuildOCRSettingsTab()
+        {
+            bool french = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr";
+            string L(string en, string fr) => french ? fr : en;
+
+            tpOCR.SuspendLayout();
+            tpOCR.Controls.Clear();
+            btnCaptureOCRHelp.Visible = false;
+            btnCaptureOCRHelp.Enabled = false;
+
+            TableLayoutPanel layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                AutoScroll = true,
+                Padding = new Padding(10, 8, 10, 8)
+            };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+
+            // 1. Engine
+            FlowLayoutPanel engineRow = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                WrapContents = false,
+                Margin = new Padding(0, 0, 0, 6)
+            };
+            lblCaptureOCREngine = new Label
+            {
+                AutoSize = true,
+                Text = L("Engine:", "Moteur :"),
+                Margin = new Padding(0, 4, 8, 0)
+            };
+            cbCaptureOCREngine = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Width = 220,
+                Margin = new Padding(0)
+            };
+            cbCaptureOCREngine.Items.Add(L("PaddleOCR (built-in)", "PaddleOCR (intégré)"));
+            cbCaptureOCREngine.Items.Add("Windows OCR");
+            cbCaptureOCREngine.SelectedIndexChanged += cbCaptureOCREngine_SelectedIndexChanged;
+            engineRow.Controls.Add(lblCaptureOCREngine);
+            engineRow.Controls.Add(cbCaptureOCREngine);
+            layout.Controls.Add(engineRow);
+
+            // 2. GPU opt-in
+            cbCaptureOCRUseGpu = new CheckBox
+            {
+                AutoSize = true,
+                Text = L("Use GPU when available (Vulkan)", "Utiliser le GPU si disponible (Vulkan)"),
+                Margin = new Padding(0, 2, 0, 8)
+            };
+            cbCaptureOCRUseGpu.CheckedChanged += cbCaptureOCRUseGpu_CheckedChanged;
+            layout.Controls.Add(cbCaptureOCRUseGpu);
+
+            // 3. Custom model folder
+            lblCaptureOCRCustomModelFolder = new Label
+            {
+                AutoSize = true,
+                Text = L("Custom model folder (optional, for PaddleOCR):", "Dossier de modèle personnalisé (optionnel, pour PaddleOCR) :"),
+                Margin = new Padding(0, 2, 0, 4)
+            };
+            layout.Controls.Add(lblCaptureOCRCustomModelFolder);
+
+            TableLayoutPanel folderRow = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                ColumnCount = 3,
+                Margin = new Padding(0, 0, 0, 2)
+            };
+            folderRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            folderRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            folderRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+            txtCaptureOCRCustomModelFolder = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 1, 6, 0)
+            };
+            txtCaptureOCRCustomModelFolder.TextChanged += txtCaptureOCRCustomModelFolder_TextChanged;
+
+            btnCaptureOCRCustomModelBrowse = new Button
+            {
+                AutoSize = true,
+                Text = L("Browse...", "Parcourir..."),
+                Margin = new Padding(0, 0, 6, 0)
+            };
+            btnCaptureOCRCustomModelBrowse.Click += btnCaptureOCRCustomModelBrowse_Click;
+
+            btnCaptureOCRCustomModelClear = new Button
+            {
+                AutoSize = true,
+                Text = L("Clear", "Effacer"),
+                Margin = new Padding(0)
+            };
+            btnCaptureOCRCustomModelClear.Click += btnCaptureOCRCustomModelClear_Click;
+
+            folderRow.Controls.Add(txtCaptureOCRCustomModelFolder, 0, 0);
+            folderRow.Controls.Add(btnCaptureOCRCustomModelBrowse, 1, 0);
+            folderRow.Controls.Add(btnCaptureOCRCustomModelClear, 2, 0);
+            layout.Controls.Add(folderRow);
+
+            lblCaptureOCRModelHint = new Label
+            {
+                AutoSize = true,
+                MaximumSize = new Size(510, 0),
+                Margin = new Padding(0, 0, 0, 10)
+            };
+            layout.Controls.Add(lblCaptureOCRModelHint);
+
+            // 4. Windows OCR language
+            lblOCRDefaultLanguage.AutoSize = true;
+            lblOCRDefaultLanguage.Text = L("Windows OCR language:", "Langue pour Windows OCR :");
+            lblOCRDefaultLanguage.Margin = new Padding(0, 2, 0, 4);
+            layout.Controls.Add(lblOCRDefaultLanguage);
+
+            FlowLayoutPanel langRow = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                WrapContents = false,
+                Margin = new Padding(0, 0, 0, 8)
+            };
+            cbCaptureOCRDefaultLanguage.Width = 220;
+            cbCaptureOCRDefaultLanguage.Margin = new Padding(0, 0, 10, 0);
+
+            lnkCaptureOCRWindowsLanguages = new LinkLabel
+            {
+                AutoSize = true,
+                Text = L("Add languages in Windows settings", "Ajouter des langues dans les paramètres Windows"),
+                Margin = new Padding(0, 4, 0, 0)
+            };
+            lnkCaptureOCRWindowsLanguages.LinkClicked += (s, e) =>
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo("ms-settings:regionlanguage") { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    ex.ShowError(false);
+                }
+            };
+            langRow.Controls.Add(cbCaptureOCRDefaultLanguage);
+            langRow.Controls.Add(lnkCaptureOCRWindowsLanguages);
+            layout.Controls.Add(langRow);
+
+            // 5. Windows OCR scale factor
+            FlowLayoutPanel scaleRow = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                WrapContents = false,
+                Margin = new Padding(0, 0, 0, 10)
+            };
+            lblCaptureOCRScaleFactor = new Label
+            {
+                AutoSize = true,
+                Text = L("Windows OCR scale factor:", "Facteur d'échelle Windows OCR :"),
+                Margin = new Padding(0, 4, 8, 0)
+            };
+            nudCaptureOCRScaleFactor = new NumericUpDown
+            {
+                DecimalPlaces = 1,
+                Increment = 0.5m,
+                Minimum = 1m,
+                Maximum = 4m,
+                Value = 2m,
+                Width = 70,
+                Margin = new Padding(0)
+            };
+            nudCaptureOCRScaleFactor.ValueChanged += nudCaptureOCRScaleFactor_ValueChanged;
+            scaleRow.Controls.Add(lblCaptureOCRScaleFactor);
+            scaleRow.Controls.Add(nudCaptureOCRScaleFactor);
+            layout.Controls.Add(scaleRow);
+
+            // 6. Output formatting
+            cbCaptureOCRSingleLine = new CheckBox
+            {
+                AutoSize = true,
+                Text = L("Join all lines into a single line", "Tout regrouper sur une seule ligne"),
+                Margin = new Padding(0, 2, 0, 4)
+            };
+            cbCaptureOCRSingleLine.CheckedChanged += cbCaptureOCRSingleLine_CheckedChanged;
+            layout.Controls.Add(cbCaptureOCRSingleLine);
+
+            cbCaptureOCRSeparateParagraphs = new CheckBox
+            {
+                AutoSize = true,
+                Text = L("Separate paragraphs with a blank line", "Séparer les paragraphes par une ligne vide"),
+                Margin = new Padding(0, 2, 0, 10)
+            };
+            cbCaptureOCRSeparateParagraphs.CheckedChanged += cbCaptureOCRSeparateParagraphs_CheckedChanged;
+            layout.Controls.Add(cbCaptureOCRSeparateParagraphs);
+
+            // 7. Existing workflow checkboxes
+            cbCaptureOCRSilent.AutoSize = true;
+            cbCaptureOCRSilent.Margin = new Padding(0, 2, 0, 4);
+            layout.Controls.Add(cbCaptureOCRSilent);
+
+            cbCaptureOCRAutoCopy.AutoSize = true;
+            cbCaptureOCRAutoCopy.Margin = new Padding(0, 2, 0, 4);
+            layout.Controls.Add(cbCaptureOCRAutoCopy);
+
+            cbCloseWindowAfterOpenServiceLink.AutoSize = true;
+            cbCloseWindowAfterOpenServiceLink.Margin = new Padding(0, 2, 0, 4);
+            layout.Controls.Add(cbCloseWindowAfterOpenServiceLink);
+
+            tpOCR.Controls.Add(layout);
+            tpOCR.ResumeLayout(true);
+        }
+
+        private void UpdateOCRSettingsControls()
+        {
+            OCROptions ocrOptions = TaskSettings.CaptureSettings.OCROptions;
+            bool isPaddle = ocrOptions.Engine == OCREngine.PaddleOCR;
+            bool french = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr";
+
+            cbCaptureOCRUseGpu.Enabled = isPaddle;
+            lblCaptureOCRCustomModelFolder.Enabled = isPaddle;
+            txtCaptureOCRCustomModelFolder.Enabled = isPaddle;
+            btnCaptureOCRCustomModelBrowse.Enabled = isPaddle;
+            btnCaptureOCRCustomModelClear.Enabled = isPaddle && !string.IsNullOrWhiteSpace(ocrOptions.CustomModelFolder);
+            lblCaptureOCRModelHint.Enabled = isPaddle;
+
+            lblOCRDefaultLanguage.Enabled = !isPaddle;
+            cbCaptureOCRDefaultLanguage.Enabled = !isPaddle && cbCaptureOCRDefaultLanguage.Items.Count > 0;
+            lnkCaptureOCRWindowsLanguages.Enabled = !isPaddle;
+            if (!ShareXResources.IsDarkTheme)
+            {
+                lnkCaptureOCRWindowsLanguages.LinkColor = Color.FromArgb(0, 102, 204);
+                lnkCaptureOCRWindowsLanguages.ActiveLinkColor = Color.FromArgb(0, 72, 154);
+            }
+            lblCaptureOCRScaleFactor.Enabled = !isPaddle;
+            nudCaptureOCRScaleFactor.Enabled = !isPaddle;
+
+            cbCaptureOCRSeparateParagraphs.Enabled = !ocrOptions.SingleLine;
+            cbCaptureOCRAutoCopy.Enabled = !ocrOptions.Silent;
+
+            if (!isPaddle)
+            {
+                lblCaptureOCRModelHint.Text = french
+                    ? "Modèle PaddleOCR inactif lorsque Windows OCR est sélectionné."
+                    : "PaddleOCR model is inactive while Windows OCR is selected.";
+            }
+            else if (string.IsNullOrWhiteSpace(ocrOptions.CustomModelFolder))
+            {
+                lblCaptureOCRModelHint.Text = french
+                    ? "Modèle utilisé : PP-OCRv6 small intégré"
+                    : "Active model: built-in PP-OCRv6 small";
+            }
+            else
+            {
+                PaddleOCREngineService.CustomModelPaths resolved = PaddleOCREngineService.ResolveCustomModelFolder(ocrOptions.CustomModelFolder, out string error);
+                if (resolved != null)
+                {
+                    string folderName = Path.GetFileName(ocrOptions.CustomModelFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    lblCaptureOCRModelHint.Text = french
+                        ? $"Modèle personnalisé prêt ({folderName})"
+                        : $"Custom model ready ({folderName})";
+                }
+                else
+                {
+                    lblCaptureOCRModelHint.Text = french
+                        ? $"Dossier invalide (repli sur le modèle intégré) : {error}"
+                        : $"Invalid folder (will fall back to built-in model): {error}";
+                }
+            }
+        }
+
+        private void cbCaptureOCREngine_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (loaded)
             {
-                TaskSettings.CaptureSettings.OCROptions.Language = ((OCRLanguage)cbCaptureOCRDefaultLanguage.SelectedItem).LanguageTag;
+                TaskSettings.CaptureSettings.OCROptions.Engine = cbCaptureOCREngine.SelectedIndex == 1
+                    ? OCREngine.WindowsOCR
+                    : OCREngine.PaddleOCR;
+                UpdateOCRSettingsControls();
+            }
+        }
+
+        private void cbCaptureOCRUseGpu_CheckedChanged(object sender, EventArgs e)
+        {
+            if (loaded)
+            {
+                TaskSettings.CaptureSettings.OCROptions.UseGpu = cbCaptureOCRUseGpu.Checked;
+            }
+        }
+
+        private void txtCaptureOCRCustomModelFolder_TextChanged(object sender, EventArgs e)
+        {
+            if (loaded)
+            {
+                TaskSettings.CaptureSettings.OCROptions.CustomModelFolder = txtCaptureOCRCustomModelFolder.Text.Trim();
+                UpdateOCRSettingsControls();
+            }
+        }
+
+        private void btnCaptureOCRCustomModelBrowse_Click(object sender, EventArgs e)
+        {
+            using (FolderBrowserDialog fbd = new FolderBrowserDialog())
+            {
+                if (!string.IsNullOrWhiteSpace(txtCaptureOCRCustomModelFolder.Text) && Directory.Exists(txtCaptureOCRCustomModelFolder.Text))
+                {
+                    fbd.SelectedPath = txtCaptureOCRCustomModelFolder.Text;
+                }
+
+                if (fbd.ShowDialog(this) == DialogResult.OK)
+                {
+                    txtCaptureOCRCustomModelFolder.Text = fbd.SelectedPath;
+                }
+            }
+        }
+
+        private void btnCaptureOCRCustomModelClear_Click(object sender, EventArgs e)
+        {
+            txtCaptureOCRCustomModelFolder.Text = "";
+        }
+
+        private void nudCaptureOCRScaleFactor_ValueChanged(object sender, EventArgs e)
+        {
+            if (loaded)
+            {
+                TaskSettings.CaptureSettings.OCROptions.ScaleFactor = (float)nudCaptureOCRScaleFactor.Value;
+            }
+        }
+
+        private void cbCaptureOCRSingleLine_CheckedChanged(object sender, EventArgs e)
+        {
+            if (loaded && !updatingOcrControls)
+            {
+                updatingOcrControls = true;
+                try
+                {
+                    TaskSettings.CaptureSettings.OCROptions.SingleLine = cbCaptureOCRSingleLine.Checked;
+                    cbCaptureOCRSeparateParagraphs.Checked = !cbCaptureOCRSingleLine.Checked && TaskSettings.CaptureSettings.OCROptions.SeparateParagraphs;
+                }
+                finally
+                {
+                    updatingOcrControls = false;
+                }
+                UpdateOCRSettingsControls();
+            }
+        }
+
+        private void cbCaptureOCRSeparateParagraphs_CheckedChanged(object sender, EventArgs e)
+        {
+            if (loaded && !updatingOcrControls && !cbCaptureOCRSingleLine.Checked)
+            {
+                TaskSettings.CaptureSettings.OCROptions.SeparateParagraphs = cbCaptureOCRSeparateParagraphs.Checked;
+            }
+        }
+
+        private void cbCaptureOCRDefaultLanguage_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (loaded && cbCaptureOCRDefaultLanguage.SelectedItem is OCRLanguage lang)
+            {
+                TaskSettings.CaptureSettings.OCROptions.Language = lang.LanguageTag;
             }
         }
 
         private void btnCaptureOCRHelp_Click(object sender, EventArgs e)
         {
-            URLHelpers.OpenURL(Links.DocsOCR);
         }
 
         private void cbCaptureOCRSilent_CheckedChanged(object sender, EventArgs e)
         {
             TaskSettings.CaptureSettings.OCROptions.Silent = cbCaptureOCRSilent.Checked;
-            cbCaptureOCRAutoCopy.Enabled = !TaskSettings.CaptureSettings.OCROptions.Silent;
+            UpdateOCRSettingsControls();
         }
 
         private void cbCaptureOCRAutoCopy_CheckedChanged(object sender, EventArgs e)

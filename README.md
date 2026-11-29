@@ -29,6 +29,8 @@ See [what's new](CHANGELOG.md).
 
 **Edit** with arrows, text, shapes, blur and more.
 
+**Read text** from any capture with built in OCR. It works offline in English, French and many other languages.
+
 **Keep your workflow** with hotkeys, capture history and task settings.
 
 **Choose your look** with light and dark themes, in English or French.

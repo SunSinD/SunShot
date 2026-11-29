@@ -261,6 +261,7 @@ internal static class Checks
    for(int i=0;i<12;i++) settings.GetMethod("SaveAllSettingsAsync",flags).Invoke(null,null);
    Thread.Sleep(300);
    Check(frozen.All(x=>File.ReadAllBytes(Path.Combine(destination,x.Key)).SequenceEqual(x.Value)),"production sync and queued async saves cannot overwrite imported settings");
+   OCRChecks.Run(root, Check);
    Console.WriteLine("CHECKS "+checks+"; synthetic files: "+root);
 
  }
