@@ -70,7 +70,7 @@ namespace ShareX
         {
             InitializeComponent();
             ArrangeGeneralOptions();
-            foreach (CheckBox option in new[] { cbStartWithWindows, cbShellContextMenu, cbEditWithShareX, cbUseWhiteShareXIcon, cbSilentRun })
+            foreach (CheckBox option in new[] { cbShellContextMenu, cbEditWithShareX, cbUseWhiteShareXIcon, cbSilentRun })
                 option.Text = option.Text.Replace("ShareX", Program.AppName);
 
             foreach (SupportedLanguage language in Helpers.GetEnums<SupportedLanguage>())
@@ -295,8 +295,7 @@ namespace ShareX
             bool wasReady = ready;
             ready = false;
 
-            cbStartWithWindows.Text = Resources.ApplicationSettingsForm_cbStartWithWindows_Text;
-            cbStartWithWindows.Text = cbStartWithWindows.Text.Replace("ShareX", Program.AppName);
+            cbStartWithWindows.Text = Resources.ApplicationSettingsForm_cbStartWithWindows_Text.Replace("ShareX", Program.AppName);
             cbStartWithWindows.Enabled = false;
 
             try
@@ -898,11 +897,8 @@ namespace ShareX
 
                         DebugHelper.WriteLine($"Export started: {exportPath}");
 
-                        bool exported = await Task.Run(() =>
-                        {
-                            SettingManager.SaveAllSettings();
-                            return SettingManager.Export(exportPath, exportSettings, exportHistory);
-                        });
+                        SettingManager.SaveAllSettings();
+                        bool exported = await Task.Run(() => SettingManager.Export(exportPath, exportSettings, exportHistory));
 
                         if (!IsDisposed)
                         {

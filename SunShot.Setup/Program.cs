@@ -69,7 +69,7 @@ namespace ShareX.Setup
         private static string SolutionPath => Path.Combine(ParentDir, "SunShot.sln");
         private static string BinDir => Path.Combine(ParentDir, "SunShot", "bin", Configuration, RuntimeId);
         private static string SteamLauncherDir => Path.Combine(ParentDir, "SunShot.Steam", "bin", Configuration);
-        private static string ExecutablePath => Path.Combine(BinDir, "ShareX.exe");
+        private static string ExecutablePath => Path.Combine(BinDir, "SunShot.exe");
 
         private static string OutputDir => Path.Combine(ParentDir, "Output");
         private static string PortableOutputDir => Path.Combine(OutputDir, "ShareX-portable");

@@ -191,12 +191,6 @@ internal static class OCRRegressionChecks
             check(idxText.Contains("Indexed OK"), "8bpp indexed bitmap with transparent palette preserves white text");
         }
 
-        // Negative-stride row flip helper check
-        byte[] bottomUp = new byte[] { 10, 11, 20, 21, 30, 31 };
-        byte[] topDown = OCRBitmapAdapter.CopyBottomUpToTopDown(bottomUp, 2, 3, -2);
-        check(topDown[0] == 30 && topDown[1] == 31 && topDown[2] == 20 && topDown[4] == 10,
-            "negative-stride helper flips bottom-up rows cleanly to top-down");
-
         // Tiny 2x2 image
         using (Bitmap tiny = new Bitmap(2, 2, PixelFormat.Format32bppRgb))
         {
@@ -243,6 +237,12 @@ internal static class OCRRegressionChecks
             OCRResult winRes = await OCRHelper.Recognize(img, winOpts);
             check(mock.LastLanguage == "ru-RU" && Math.Abs(mock.LastScale - 2.5f) < 0.01f && winRes.GetText() == "Привет мир",
                 "WindowsOCR selection routes language and scale factor to Windows backend");
+
+            winOpts.Language = "  ";
+            winOpts.ScaleFactor = float.NaN;
+            await OCRHelper.Recognize(img, winOpts);
+            check(mock.LastLanguage == "en" && mock.LastScale == 2f,
+                "Windows OCR receives normalized language and scale from the shared entry point");
 
             mock.ShouldFail = true;
             bool failed = false;
@@ -309,6 +309,50 @@ internal static class OCRRegressionChecks
         OCRResult reloaded = await service.RecognizeAsync(sample, normalOpts);
         check(service.IsLoaded && reloaded.GetText(singleLine: true).Contains("Lifecycle check 123"),
             "engine reloads cleanly after idle disposal");
+
+        // Oversized image must not be treated as a GPU failure
+        OCROptions gpuOpts = new OCROptions { Engine = OCREngine.PaddleOCR, UseGpu = true };
+        string gpuEngineName = (await service.RecognizeAsync(sample, gpuOpts)).EngineDisplayName;
+        using Bitmap oversized = new Bitmap(8000, 5001, PixelFormat.Format1bppIndexed);
+        bool rejected = false;
+        try
+        {
+            await service.RecognizeAsync(oversized, gpuOpts);
+        }
+        catch (InvalidOperationException)
+        {
+            rejected = true;
+        }
+        OCRResult afterOversized = await service.RecognizeAsync(sample, gpuOpts);
+        Console.WriteLine($"  [OCR GPU requested] {gpuEngineName} -> {afterOversized.EngineDisplayName}");
+        check(rejected && afterOversized.EngineDisplayName == gpuEngineName,
+            "oversized image is rejected without switching the engine to CPU");
+
+        Task<OCRResult>[] pending = Enumerable.Range(0, 4).Select(_ => service.RecognizeAsync(sample, gpuOpts)).ToArray();
+        service.Dispose();
+        foreach (Task<OCRResult> request in pending)
+        {
+            try
+            {
+                await request;
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+        service.Shutdown();
+        service.Dispose();
+        check(!service.IsLoaded, "OCR disposal safely drains concurrent work and repeated shutdown");
+        bool disposed = false;
+        try
+        {
+            await service.RecognizeAsync(sample, gpuOpts);
+        }
+        catch (ObjectDisposedException)
+        {
+            disposed = true;
+        }
+        check(disposed, "OCR requests after disposal are rejected cleanly");
     }
 
     private static void CheckStaWorkerBlockingCall(Action<bool, string> check)

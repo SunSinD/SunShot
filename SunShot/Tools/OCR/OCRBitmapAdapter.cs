@@ -99,7 +99,7 @@ namespace ShareX
                     }
 
                     // Negative stride (bottom-up DIB): copy into a top-down buffer because Sdcb rejects negative strides.
-                    int absStride = Math.CheckedAbs(data.Stride);
+                    int absStride = Math.Abs(data.Stride);
                     long topDownBytes = (long)absStride * working.Height;
                     if (topDownBytes > int.MaxValue)
                     {
@@ -236,35 +236,6 @@ namespace ShareX
             }
 
             return Color.White;
-        }
-
-        internal static byte[] CopyBottomUpToTopDown(ReadOnlySpan<byte> raw, int width, int height, int negativeStride)
-        {
-            int absStride = Math.CheckedAbs(negativeStride);
-            long topDownBytes = (long)absStride * height;
-            if (topDownBytes > int.MaxValue)
-            {
-                throw new InvalidOperationException("Image buffer exceeds supported size.");
-            }
-
-            byte[] topDown = new byte[(int)topDownBytes];
-            for (int y = 0; y < height; y++)
-            {
-                // For a contiguous bottom-up buffer where row 0 is at the end (height - 1 - y)
-                int srcOffset = (height - 1 - y) * absStride;
-                raw.Slice(srcOffset, absStride).CopyTo(topDown.AsSpan(y * absStride, absStride));
-            }
-            return topDown;
-        }
-
-        private static class Math
-        {
-            public static int Max(int a, int b) => System.Math.Max(a, b);
-            public static int CheckedAbs(int value)
-            {
-                if (value == int.MinValue) throw new OverflowException("Stride overflow.");
-                return System.Math.Abs(value);
-            }
         }
     }
 }

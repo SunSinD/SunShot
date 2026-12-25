@@ -21,6 +21,8 @@ namespace ShareX
         private JObject defaultTask;
         private bool defaultHadFilters;
 
+        internal bool HasShareX22Settings { get; private set; }
+
         internal ShareX22SettingsMigration(List<string> warnings, JsonSerializer serializer)
         {
             this.warnings = warnings;
@@ -31,6 +33,7 @@ namespace ShareX
         {
             if (type == typeof(ApplicationConfig)) defaultTask = json["DefaultTaskSettings"] as JObject;
             if (Version.Parse((string)json["ApplicationVersion"]).Major != 22) return;
+            HasShareX22Settings = true;
             if (type == typeof(ApplicationConfig))
             {
                 Warn("ShareX 22 settings imported where supported. Native recording, themes and newer tools need review.");

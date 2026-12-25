@@ -33,9 +33,9 @@ Type TEXT, Host TEXT, URL TEXT, ThumbnailURL TEXT, DeletionURL TEXT, ShortenedUR
         File.WriteAllText(Path.Combine(merge.Destination, "ApplicationConfig.json"), "original-app");
         var originalSource = Snapshot(merge.Source);
         var originalDestination = Snapshot(merge.Destination);
-        var settingsOnly = ImportService.Prepare(merge.Source, merge.Destination);
+        var settingsOnly = ImportService.PrepareMigration(merge.Source, merge.Destination, false, false);
         check(!settingsOnly.HistoryRequested && !settingsOnly.HasHistory && settingsOnly.HistoryCount == 0 && !settingsOnly.ReusesCaptureFolder,
-            "two-argument Prepare remains settings-only");
+            "migration without history or capture opt-in stays settings-only");
         var plan = ImportService.PrepareMigration(merge.Source, merge.Destination, true, false);
         check(plan.HistoryRequested && plan.HasHistory && plan.HistoryCount == 3 && plan.Files.Count == 3,
             "history preview reports valid incoming rows independently of settings files");
@@ -127,6 +127,14 @@ Type TEXT, Host TEXT, URL TEXT, ThumbnailURL TEXT, DeletionURL TEXT, ShortenedUR
         var oversized = Profile(area, "oversized");
         using (var large = new FileStream(Path.Combine(oversized.Source, "History.db"), FileMode.CreateNew)) large.SetLength(128L * 1024 * 1024 + 1);
         reject(() => ImportService.PrepareMigration(oversized.Source, oversized.Destination, true, false), "oversized SQLite input rejected before loading");
+        ExpectMessage(() => ImportService.PrepareMigration(oversized.Source, oversized.Destination, true, false), check, "size limit", "oversized history explains the size limit");
+        var tooMany = Profile(area, "too-many-rows");
+        using (SqliteConnection connection = Connect(Path.Combine(tooMany.Source, "History.db")))
+            Execute(connection, DatabaseSchema + "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50001) INSERT INTO History(DateTime) SELECT '2025-03-01T12:00:00Z' FROM n;");
+        ExpectMessage(() => ImportService.PrepareMigration(tooMany.Source, tooMany.Destination, true, false), check, "too many records", "history over the row limit explains the row limit");
+        File.Delete(Path.Combine(tooMany.Source, "History.db"));
+        File.WriteAllText(Path.Combine(tooMany.Source, "History.json"), string.Join(",", Enumerable.Repeat("{}", 50001)));
+        ExpectMessage(() => ImportService.PrepareMigration(tooMany.Source, tooMany.Destination, true, false), check, "too many records", "legacy history over the row limit explains the row limit");
         var fieldBound = Profile(area, "field-bound");
         JObject oversizedField = Record(); oversizedField["Host"] = new string('x', 65537);
         CreateDatabase(Path.Combine(fieldBound.Source, "History.db"), new[] { oversizedField });
@@ -281,11 +289,7 @@ Type TEXT, Host TEXT, URL TEXT, ThumbnailURL TEXT, DeletionURL TEXT, ShortenedUR
             check(!skipped.ReusesCaptureFolder && !(bool)App(skipped)["UseCustomScreenshotsPath"] && skipped.Warnings.Any(w => w.Contains("reuse was skipped")), "unsafe, missing or overlapping capture folder rejected");
         }
         string junction = Path.Combine(capture.Source, "capture-link");
-        var command = new System.Diagnostics.ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        command.ArgumentList.Add("-NoProfile"); command.ArgumentList.Add("-NonInteractive"); command.ArgumentList.Add("-Command");
-        command.ArgumentList.Add("New-Item -ItemType Junction -Path '" + junction.Replace("'", "''") + "' -Target '" + folder.Replace("'", "''") + "' | Out-Null");
-        using (var process = System.Diagnostics.Process.Start(command))
-        { process.StandardOutput.ReadToEnd(); process.StandardError.ReadToEnd(); process.WaitForExit(); check(process.ExitCode == 0, "synthetic capture junction created"); }
+        HistoryLifecycleChecks.Link("Junction", junction, folder, check);
         config["CustomScreenshotsPath"] = junction; WriteConfig(capture.Source, config);
         check(!ImportService.PrepareMigration(capture.Source, capture.Destination, false, true).ReusesCaptureFolder, "linked capture folder rejected without following it");
         reject(() => ImportService.PrepareMigration(junction, capture.Destination, true, true), "source profile aliases require selecting real profile");
@@ -308,7 +312,7 @@ Type TEXT, Host TEXT, URL TEXT, ThumbnailURL TEXT, DeletionURL TEXT, ShortenedUR
     }
 
     private static void WriteConfig(string source, JObject config) => File.WriteAllText(Path.Combine(source, "ApplicationConfig.json"), config.ToString());
-    private static JObject App(ImportService.Plan plan) => JObject.Parse(Encoding.UTF8.GetString(plan.Files["ApplicationConfig.json"]));
+    private static JObject App(ImportPlan plan) => JObject.Parse(Encoding.UTF8.GetString(plan.Files["ApplicationConfig.json"]));
     private static Dictionary<string, byte[]> Snapshot(string folder) => Directory.GetFiles(folder, "*", SearchOption.AllDirectories).ToDictionary(path => Path.GetRelativePath(folder, path), File.ReadAllBytes);
     private static bool Unchanged(string folder, Dictionary<string, byte[]> snapshot)
     {
@@ -366,6 +370,11 @@ Type TEXT, Host TEXT, URL TEXT, ThumbnailURL TEXT, DeletionURL TEXT, ShortenedUR
         return rows;
     }
     private static void WriteJournal(string destination, string backup) => File.WriteAllText(Path.Combine(destination, ".SunShot-import-pending.json"), JsonConvert.SerializeObject(Path.GetFileName(backup)));
+    private static void ExpectMessage(Action action, Action<bool, string> check, string message, string label)
+    {
+        Exception caught = null; try { action(); } catch (Exception error) { caught = error; }
+        check(caught is InvalidDataException && caught.Message.Contains(message), label);
+    }
     private static void ExpectSourceError(Action action, Action<bool, string> check, string label)
     {
         Exception caught = null; try { action(); } catch (Exception error) { caught = error; }

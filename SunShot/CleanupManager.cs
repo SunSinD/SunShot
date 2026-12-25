@@ -99,8 +99,6 @@ namespace ShareX
                 string folderPath = Path.GetFullPath(Path.Combine(tempFolder, Program.AppName));
 
                 if (Directory.Exists(folderPath) &&
-                    string.Equals(Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(folderPath)),
-                        Path.TrimEndingDirectorySeparator(Path.GetFullPath(tempFolder)), StringComparison.OrdinalIgnoreCase) &&
                     (File.GetAttributes(folderPath) & FileAttributes.ReparsePoint) == 0)
                 {
                     Directory.Delete(folderPath, true);

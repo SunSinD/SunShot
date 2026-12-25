@@ -202,8 +202,8 @@ namespace ShareX
 
         private bool IsOwnWindowActive()
         {
-            IntPtr window = GetForegroundWindow();
-            return window != IntPtr.Zero && GetWindowThreadProcessId(window, out uint id) != 0 && id == processId;
+            IntPtr window = NativeMethods.GetForegroundWindow();
+            return window != IntPtr.Zero && NativeMethods.GetWindowThreadProcessId(window, out uint id) != 0 && id == processId;
         }
 
         private bool IsBlockedSafe()
@@ -292,11 +292,5 @@ namespace ShareX
 
         [DllImport("kernel32.dll")]
         private static extern uint GetCurrentThreadId();
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr GetForegroundWindow();
-
-        [DllImport("user32.dll")]
-        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
     }
 }

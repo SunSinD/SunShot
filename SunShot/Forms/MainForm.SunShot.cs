@@ -141,8 +141,6 @@ namespace ShareX
 
         private void UpdateSunShotTheme()
         {
-            if (tsSunShot == null) return;
-
             tsSunShot.Font = ShareXResources.Theme.MenuFont;
             tsSunShot.Renderer = new SunShotToolStripRenderer();
             tsSunShot.BackColor = ShareXResources.Theme.BackgroundColor;
@@ -157,7 +155,7 @@ namespace ShareX
         // dropping into the overflow menu. The label stays in the tooltip and in the accessible name.
         private void UpdateSunShotCompactMode()
         {
-            if (tsSunShot == null || sunShotLayoutUpdating) return;
+            if (sunShotLayoutUpdating) return;
 
             sunShotLayoutUpdating = true;
 
@@ -203,14 +201,12 @@ namespace ShareX
 
         private void UpdateSunShotAfterCaptureState()
         {
-            if (tslSunAutoUpload == null) return;
-
             SunShotUI.UpdateAfterCaptureItems(tsddbAfterCaptureTasks.DropDownItems, Program.DefaultTaskSettings.AfterCaptureJob);
             SunShotUI.UpdateAfterCaptureItems(tsmiTrayAfterCaptureTasks.DropDownItems, Program.DefaultTaskSettings.AfterCaptureJob);
 
-            bool autoUpload = Program.DefaultTaskSettings.AfterCaptureJob.HasFlag(AfterCaptureTasks.UploadImageToHost);
+            bool autoUpload = !Program.Settings.DisableUpload && Program.DefaultTaskSettings.AfterCaptureJob.HasFlag(AfterCaptureTasks.UploadImageToHost);
             tslSunAutoUpload.Text = SunShotUI.Text(autoUpload ? "AutoUploadOn" : "AutoUploadOff");
-            tslSunAutoUpload.Font = autoUpload && sunBoldMenuFont != null ? sunBoldMenuFont : ShareXResources.Theme.MenuFont;
+            tslSunAutoUpload.Font = autoUpload ? sunBoldMenuFont : ShareXResources.Theme.MenuFont;
 
             UpdateSunShotCompactMode();
         }
@@ -218,8 +214,6 @@ namespace ShareX
         // Called at the end of UpdateInfoManager, uim selection is up to date.
         private void UpdateSunShotSelectionActions()
         {
-            if (tsSunShot == null) return;
-
             UploadInfoStatus item = uim.IsItemSelected ? uim.SelectedItem : null;
             bool ready = item != null && uim.SelectedItems != null && !uim.SelectedItems.Any(x => x.Task.IsWorking);
 
@@ -227,6 +221,16 @@ namespace ShareX
             tsbSunSave.Enabled = ready && item.IsFileExist;
             tsbSunEdit.Enabled = ready && item.IsImageFile;
             tsbSunUpload.Enabled = ready && item.IsFileExist && !SystemOptions.DisableUpload && !Program.Settings.DisableUpload;
+        }
+
+        internal void RefreshSunShotSelectionActions()
+        {
+            if (uim.IsItemSelected)
+            {
+                foreach (UploadInfoStatus item in uim.SelectedItems) item.Update();
+            }
+
+            UpdateSunShotSelectionActions();
         }
 
         private void CopySelectedForSunShot()

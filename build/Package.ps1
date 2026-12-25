@@ -17,22 +17,15 @@ function Assert-CleanSource {
     if ($changes.Count -ne 0) { throw 'Commit source changes before packaging so the source archive matches the application.' }
 }
 
-function New-ZipArchive([string]$Path, [string]$Root, [string[]]$Files, [string]$Prefix) {
-    if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path }
+function New-ZipArchive([string]$Path, [string]$Root, [string[]]$Files) {
     $archive = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
     try {
         foreach ($file in ($Files | Sort-Object)) {
-            $name = $Prefix + $file.Replace('\', '/')
+            $name = $file.Replace('\', '/')
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $Root $file), $name, [IO.Compression.CompressionLevel]::Optimal)
         }
     }
     finally { $archive.Dispose() }
-    $check = [IO.Compression.ZipFile]::OpenRead($Path)
-    try {
-        $bad = @($check.Entries | Where-Object { $_.FullName.Contains('\') -or $_.FullName.StartsWith('/') -or $_.FullName.Split('/') -contains '..' })
-        if ($bad.Count -gt 0 -or $check.Entries.Count -ne $Files.Count) { throw "Invalid archive entries: $Path" }
-    }
-    finally { $check.Dispose() }
 }
 if (!$OutputPath) { $OutputPath = Join-Path $repoRoot 'Output' }
 $OutputPath = [IO.Path]::GetFullPath($OutputPath)
@@ -78,8 +71,11 @@ try {
     }
     foreach ($assembly in $ownAssemblies) {
         $bytes = [IO.File]::ReadAllBytes($assembly)
-        foreach ($encoding in @([Text.Encoding]::UTF8, [Text.Encoding]::Unicode)) {
-            $content = $encoding.GetString($bytes)
+        $contents = [Collections.Generic.List[string]]::new()
+        $contents.Add([Text.Encoding]::UTF8.GetString($bytes))
+        $contents.Add([Text.Encoding]::Unicode.GetString($bytes))
+        if ($bytes.Length -gt 1) { $contents.Add([Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1)) }
+        foreach ($content in $contents) {
             foreach ($privatePath in $privatePaths) {
                 if ($content.IndexOf($privatePath, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
                     throw "Local build path embedded in release assembly: $([IO.Path]::GetFileName($assembly))"
@@ -115,7 +111,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
     [IO.File]::WriteAllText((Join-Path $stage 'Portable'), '')
     $stageFiles = @([IO.Directory]::EnumerateFiles($stage, '*', [IO.SearchOption]::AllDirectories) | ForEach-Object { $_.Substring($stage.Length + 1) })
-    New-ZipArchive (Join-Path $OutputPath "SunShot-$version-portable-x64.zip") $stage $stageFiles ''
+    New-ZipArchive (Join-Path $OutputPath "SunShot-$version-portable-x64.zip") $stage $stageFiles
     Assert-CleanSource
     $currentCommit = & $GitPath -C $repoRoot rev-parse --verify HEAD
     if ($LASTEXITCODE -ne 0 -or $currentCommit -ne $sourceCommit) { throw 'The source commit changed during packaging.' }

@@ -41,7 +41,8 @@ namespace ShareX
 
         public HotkeySettings(HotkeyType job, Keys hotkey = Keys.None) : this()
         {
-            TaskSettings = TaskSettings.GetDefaultTaskSettings();
+            TaskSettings = new TaskSettings();
+            TaskSettings.SetDefaultSettings();
             TaskSettings.Job = job;
             HotkeyInfo = new HotkeyInfo(hotkey);
         }

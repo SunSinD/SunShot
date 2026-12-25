@@ -21,7 +21,7 @@
     <rescap:Capability Name="runFullTrust" />
   </Capabilities>
   <Applications>
-    <Application Id="ShareX" Executable="ShareX.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="ShareX" Executable="SunShot.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="ShareX" Description="ShareX" BackgroundColor="#242424" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" Square310x310Logo="Assets\LargeTile.png" Square71x71Logo="Assets\SmallTile.png">
           <uap:ShowNameOnTiles>
@@ -32,7 +32,7 @@
         </uap:DefaultTile>
       </uap:VisualElements>
       <Extensions>
-        <desktop:Extension Category="windows.startupTask" Executable="ShareX.exe" EntryPoint="Windows.FullTrustApplication">
+        <desktop:Extension Category="windows.startupTask" Executable="SunShot.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="ShareX" Enabled="true" DisplayName="ShareX" />
         </desktop:Extension>
         <uap:Extension Category="windows.fileTypeAssociation">

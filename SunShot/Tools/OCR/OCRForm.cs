@@ -166,10 +166,7 @@ namespace ShareX
                     return true;
 
                 case Keys.Control | Keys.Shift | Keys.C:
-                    if (!string.IsNullOrEmpty(_txtResult.Text))
-                    {
-                        CopyAllText();
-                    }
+                    CopyAllText();
                     return true;
 
                 case Keys.Control | Keys.C:
@@ -181,17 +178,11 @@ namespace ShareX
                     break;
 
                 case Keys.Control | Keys.R:
-                    if (!_busy && !_selectingRegion)
-                    {
-                        _ = SelectRegionAsync();
-                    }
+                    _ = SelectRegionAsync();
                     return true;
 
                 case Keys.Control | Keys.O:
-                    if (!_busy && !_selectingRegion)
-                    {
-                        _ = OpenImageAsync();
-                    }
+                    _ = OpenImageAsync();
                     return true;
 
                 case Keys.Control | Keys.V:
@@ -521,7 +512,13 @@ namespace ShareX
                     index = Array.FindIndex(languages, x => x.LanguageTag.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
                 }
 
-                _tscbLanguages.SelectedIndex = index >= 0 ? index : 0;
+                if (index < 0)
+                {
+                    index = 0;
+                    Options.Language = languages[0].LanguageTag;
+                }
+
+                _tscbLanguages.SelectedIndex = index;
             }
         }
 
@@ -536,7 +533,6 @@ namespace ShareX
 
             if (Options.ServiceLinks != null && Options.ServiceLinks.Count > 0)
             {
-                Options.Normalize();
                 for (int i = 0; i < Options.ServiceLinks.Count; i++)
                 {
                     int idx = i;
@@ -725,13 +721,6 @@ namespace ShareX
 
         private void UpdateStatusFromResult(OCRResult result)
         {
-            if (result == null)
-            {
-                _lblStatus.Text = "";
-                _lblStatus.ToolTipText = "";
-                return;
-            }
-
             int lineCount = result.Lines.Count;
             string linesLabel = lineCount == 0
                 ? T("No text found", "Aucun texte trouvé")
@@ -778,10 +767,6 @@ namespace ShareX
             if (_bmpSource != null)
             {
                 await RunOcrAsync(_bmpSource);
-            }
-            else
-            {
-                OCRHelper.WarmupInBackground(Options);
             }
         }
 
@@ -986,7 +971,6 @@ namespace ShareX
                 return;
             }
 
-            Options.Normalize();
             if (!string.IsNullOrEmpty(Result))
             {
                 ServiceLink link = Options.ServiceLinks[Options.SelectedServiceLink];

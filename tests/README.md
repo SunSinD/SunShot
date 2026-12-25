@@ -9,6 +9,6 @@ dotnet run --project tests/Regression/Regression.csproj -c Release -p:Platform=x
 
 CoreChecks use the production assembly with synthetic profiles. They cover settings conversion, credentials, workflows, source immutability, backups, rollback, history, invalid input, isolation and the layout of the import form in English and French.
 
-Regression checks upload consent, cleanup of the private temporary folder, SQLite, watched files and FFmpeg validation. The archive path turns on the check for a successful FFmpeg install. The checks for invalid downloads run without it.
+Regression checks upload consent, cleanup of the private temporary folder, watched files and FFmpeg validation. The archive path turns on the check for a successful FFmpeg install. The checks for invalid downloads run without it.
 
 The harness never starts SunShot, opens a personal profile, registers hotkeys, uploads files or writes integration registry keys. Use a separate portable copy for manual checks.

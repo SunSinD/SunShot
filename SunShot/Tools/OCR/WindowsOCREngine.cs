@@ -87,7 +87,7 @@ namespace ShareX
             (int targetWidth, int targetHeight) = ComputeTargetSize(bmp.Width, bmp.Height, scaleFactor);
             float scaleX = (float)targetWidth / bmp.Width;
             float scaleY = (float)targetHeight / bmp.Height;
-            string requestedTag = string.IsNullOrWhiteSpace(languageTag) ? "en" : languageTag.Trim();
+            string requestedTag = languageTag.Trim();
 
             return await Task.Run(async () =>
             {
@@ -201,17 +201,11 @@ namespace ShareX
 
         internal static (int Width, int Height) ComputeTargetSize(int width, int height, float requestedScale, uint? maxDimensionOverride = null)
         {
-            if (width <= 0 || height <= 0) return (Math.Max(1, width), Math.Max(1, height));
-
-            float scale = float.IsNaN(requestedScale) || float.IsInfinity(requestedScale)
-                ? 2f
-                : Math.Clamp(requestedScale, 1f, 4f);
-
             int maxDim = (int)Math.Min(int.MaxValue, maxDimensionOverride ?? GetMaxImageDimensionSafe());
             double maxScaleBySide = Math.Min((double)maxDim / width, (double)maxDim / height);
             double maxScaleByPixels = Math.Sqrt((double)OCRBitmapAdapter.MaxImagePixels / ((long)width * height));
             double safeMax = Math.Min(maxScaleBySide, maxScaleByPixels);
-            double effectiveScale = Math.Min(scale, safeMax);
+            double effectiveScale = Math.Min(requestedScale, safeMax);
 
             int targetW = Math.Clamp((int)Math.Floor(width * effectiveScale), 1, maxDim);
             int targetH = Math.Clamp((int)Math.Floor(height * effectiveScale), 1, maxDim);

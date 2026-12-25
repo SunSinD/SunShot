@@ -63,7 +63,6 @@ namespace ShareX
         private bool _leftButtonDown;
         private Point _leftDownPoint;
         private OCRTextRegion _pendingClickRegion;
-        private bool _suppressNextClick;
 
         private bool _isBusy;
         private string _busyMessage = "Reading text...";
@@ -227,6 +226,13 @@ namespace ShareX
             }
         }
 
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            _spaceHeld = false;
+            UpdateCursor();
+        }
+
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
@@ -241,8 +247,6 @@ namespace ShareX
             base.OnMouseDoubleClick(e);
             if (e.Button == MouseButtons.Left)
             {
-                _suppressNextClick = true;
-                _pendingClickRegion = null;
                 ResetZoom();
             }
         }
@@ -262,14 +266,8 @@ namespace ShareX
 
             if (e.Button == MouseButtons.Left)
             {
-                if (e.Clicks >= 2)
-                {
-                    _suppressNextClick = true;
-                    _pendingClickRegion = null;
-                    return;
-                }
+                if (e.Clicks >= 2) return;
 
-                _suppressNextClick = false;
                 _leftButtonDown = true;
                 _leftDownPoint = e.Location;
                 _pendingClickRegion = HitTestRegion(e.Location);
@@ -318,16 +316,14 @@ namespace ShareX
             bool wasPanning = _isPanning;
             bool wasLeftDown = _leftButtonDown;
             OCRTextRegion clickedRegion = _pendingClickRegion;
-            bool suppressed = _suppressNextClick;
 
             _isPanning = false;
             _leftButtonDown = false;
             _pendingClickRegion = null;
-            _suppressNextClick = false;
             Capture = false;
             UpdateCursor();
 
-            if (e.Button != MouseButtons.Left || !wasLeftDown || wasPanning || suppressed)
+            if (e.Button != MouseButtons.Left || !wasLeftDown || wasPanning)
             {
                 return;
             }
@@ -346,11 +342,7 @@ namespace ShareX
                 }
                 else
                 {
-                    if (_selectedRegions.Count > 0)
-                    {
-                        _selectedRegions.Clear();
-                        SelectionChanged?.Invoke(this, Array.Empty<OCRTextRegion>());
-                    }
+                    ClearSelection();
 
                     _flashedRegion = clickedRegion;
                     _flashTimer.Stop();

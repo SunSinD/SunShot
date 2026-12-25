@@ -1803,11 +1803,6 @@ namespace ShareX
             TaskHelpers.OpenVideoThumbnailer();
         }
 
-        private void tsmiAI_Click(object sender, EventArgs e)
-        {
-            TaskHelpers.AnalyzeImage();
-        }
-
         private async void tsmiOCR_Click(object sender, EventArgs e)
         {
             Hide();
@@ -2391,11 +2386,6 @@ namespace ShareX
         private void tsmiBingVisualSearch_Click(object sender, EventArgs e)
         {
             uim.SearchImageUsingBing();
-        }
-
-        private void tsmiAnalyzeImage_Click(object sender, EventArgs e)
-        {
-            uim.AnalyzeImage();
         }
 
         private void tsmiShowQRCode_Click(object sender, EventArgs e)

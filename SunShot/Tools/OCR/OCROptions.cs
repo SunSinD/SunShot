@@ -95,11 +95,7 @@ namespace ShareX
                 ServiceLinks.RemoveAll(link => link == null);
             }
 
-            if (ServiceLinks.Count == 0)
-            {
-                SelectedServiceLink = 0;
-            }
-            else if (SelectedServiceLink < 0 || SelectedServiceLink >= ServiceLinks.Count)
+            if (SelectedServiceLink < 0 || SelectedServiceLink >= ServiceLinks.Count)
             {
                 SelectedServiceLink = 0;
             }
@@ -111,24 +107,8 @@ namespace ShareX
 
         public OCROptions CloneSnapshot()
         {
-            OCROptions copy = new OCROptions
-            {
-                Engine = Engine,
-                Language = Language,
-                ScaleFactor = ScaleFactor,
-                SingleLine = SingleLine,
-                SeparateParagraphs = SeparateParagraphs,
-                UseGpu = UseGpu,
-                CustomModelFolder = CustomModelFolder,
-                Silent = Silent,
-                AutoCopy = AutoCopy,
-                ServiceLinks = ServiceLinks?.Where(x => x != null).Select(x => new ServiceLink(x.Name, x.URL)).ToList() ?? DefaultServiceLinks,
-                CloseWindowAfterOpeningServiceLink = CloseWindowAfterOpeningServiceLink,
-                SelectedServiceLink = SelectedServiceLink,
-                WindowWidth = WindowWidth,
-                WindowHeight = WindowHeight,
-                SplitterDistance = SplitterDistance
-            };
+            OCROptions copy = (OCROptions)MemberwiseClone();
+            copy.ServiceLinks = ServiceLinks?.Where(x => x != null).Select(x => new ServiceLink(x.Name, x.URL)).ToList() ?? DefaultServiceLinks;
 
             copy.Normalize();
             return copy;

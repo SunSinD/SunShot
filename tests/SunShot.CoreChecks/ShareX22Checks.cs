@@ -33,7 +33,7 @@ internal static class ShareX22Checks
                 version + " fixture uses actual 22 renamed structures");
             check(((JObject)schema["InputKeys"]).Properties().All(key => Enum.TryParse(key.Name, out System.Windows.Forms.Keys parsed) && (int)parsed == (int)key.Value), version + " every audited InputKey name and value matches Windows Keys");
             var original = Directory.GetFiles(source).ToDictionary(Path.GetFileName, File.ReadAllBytes);
-            var plan = ImportService.Prepare(source, destination);
+            var plan = ImportService.PrepareMigration(source, destination, false, false);
             JObject app = Read(plan, "ApplicationConfig.json");
             JObject capture = (JObject)app["DefaultTaskSettings"]["CaptureSettings"];
             JObject region = (JObject)capture["SurfaceOptions"];
@@ -75,36 +75,36 @@ internal static class ShareX22Checks
             {
                 input["Hotkeys"][0]["HotkeyInfo"]["Hotkey"] = key;
                 File.WriteAllText(Path.Combine(source, "HotkeysConfig.json"), input.ToString());
-                var aliases = ImportService.Prepare(source, destination);
+                var aliases = ImportService.PrepareMigration(source, destination, false, false);
                 check(!aliases.Warnings.Any(x => x.Contains("HotkeyInfo.Hotkey")), version + " InputKey alias accepted: " + key);
             }
             input["Hotkeys"][0]["HotkeyInfo"]["Hotkey"] = 131116;
             input["Hotkeys"][0]["TaskSettings"]["Job"] = 8;
             File.WriteAllText(Path.Combine(source, "HotkeysConfig.json"), input.ToString());
-            var numeric = ImportService.Prepare(source, destination);
+            var numeric = ImportService.PrepareMigration(source, destination, false, false);
             check((string)Read(numeric, "HotkeysConfig.json")["Hotkeys"][0]["TaskSettings"]["Job"] == "None" &&
                 !numeric.Warnings.Any(x => x.Contains("HotkeyInfo.Hotkey")), version + " numeric jobs disabled while native virtual-key codes retained");
             input["ApplicationVersion"] = "21.0.0";
             input["Hotkeys"] = new JArray(new JObject { ["HotkeyInfo"] = new JObject { ["Hotkey"] = "PrintScreen" }, ["TaskSettings"] = new JObject { ["Job"] = "RectangleRegion" } });
             File.WriteAllText(Path.Combine(source, "HotkeysConfig.json"), input.ToString());
-            var mixed = ImportService.Prepare(source, destination);
+            var mixed = ImportService.PrepareMigration(source, destination, false, false);
             check(mixed.Warnings.Any(x => x.Contains("version differs")) && mixed.HotkeyCount == 1, version + " mixed supported versions converted independently and reported");
             input["ApplicationVersion"] = "22.5.0";
             File.WriteAllText(Path.Combine(source, "HotkeysConfig.json"), input.ToString());
-            reject(() => ImportService.Prepare(source, destination), version + " future optional file version rejected");
+            reject(() => ImportService.PrepareMigration(source, destination, false, false), version + " future optional file version rejected");
             File.WriteAllText(Path.Combine(source, "HotkeysConfig.json"), "{ malformed");
-            reject(() => ImportService.Prepare(source, destination), version + " malformed optional JSON rejected");
+            reject(() => ImportService.PrepareMigration(source, destination, false, false), version + " malformed optional JSON rejected");
             File.Delete(Path.Combine(source, "HotkeysConfig.json"));
             File.WriteAllText(Path.Combine(source, "UploadersConfig.json"), new JObject { ["ApplicationVersion"] = version, ["MegaPassword"] = "fixture-secret-only" }.ToString());
-            var onlyUnsupported = ImportService.Prepare(source, destination);
+            var onlyUnsupported = ImportService.PrepareMigration(source, destination, false, false);
             check(onlyUnsupported.HasUploaders && onlyUnsupported.Warnings.Any(x => x.Contains("MegaPassword")), version + " unsupported-only provider settings nonfatal and clearly reported");
             fixtureApp["DefaultTaskSettings"]["ImageSettings"]["ImageFormat"] = "WEBP";
             File.WriteAllText(Path.Combine(source, "ApplicationConfig.json"), fixtureApp.ToString());
-            var format = ImportService.Prepare(source, destination);
+            var format = ImportService.PrepareMigration(source, destination, false, false);
             check((string)Read(format, "ApplicationConfig.json")["DefaultTaskSettings"]["ImageSettings"]["ImageFormat"] == "PNG" && format.Warnings.Any(x => x.Contains("ImageFormat")), version + " unsupported image format resets with explicit warning");
             fixtureApp["DefaultTaskSettings"]["ImageSettings"]["ImageEffectPresets"][0]["Effects"][0]["$type"] = "System.Windows.Data.ObjectDataProvider, PresentationFramework";
             File.WriteAllText(Path.Combine(source, "ApplicationConfig.json"), fixtureApp.ToString());
-            reject(() => ImportService.Prepare(source, destination), version + " strict JSON type allowlist remains enforced for 22");
+            reject(() => ImportService.PrepareMigration(source, destination, false, false), version + " strict JSON type allowlist remains enforced for 22");
         }
         RuntimeBlocking(root, check);
     }
@@ -148,7 +148,7 @@ internal static class ShareX22Checks
                 }
                 File.WriteAllText(Path.Combine(source, "ApplicationConfig.json"), app.ToString());
                 File.WriteAllText(Path.Combine(source, "HotkeysConfig.json"), keys.ToString());
-                var plan = ImportService.Prepare(source, destination);
+                var plan = ImportService.PrepareMigration(source, destination, false, false);
                 ImportService.Apply(plan);
                 var loadedApp = ApplicationConfig.Load(Path.Combine(destination, "ApplicationConfig.json"), fallbackSupport:false);
                 var loadedKeys = HotkeysConfig.Load(Path.Combine(destination, "HotkeysConfig.json"), fallbackSupport:false);
@@ -181,5 +181,5 @@ internal static class ShareX22Checks
         finally { foreach (string name in names) program.GetProperty(name, flags).SetValue(null, previous[name]); }
     }
 
-    private static JObject Read(ImportService.Plan plan, string file) => JObject.Parse(Encoding.UTF8.GetString(plan.Files[file]));
+    private static JObject Read(ImportPlan plan, string file) => JObject.Parse(Encoding.UTF8.GetString(plan.Files[file]));
 }

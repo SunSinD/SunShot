@@ -59,9 +59,6 @@ namespace ShareX
             MaxDepth = 64
         };
 
-        public static ImportPlan Prepare(string sourceFolder, string destinationFolder)
-            => PrepareMigration(sourceFolder, destinationFolder, false, false);
-
         public static void ValidateDestinationForImport(string sourceFolder, string destinationFolder)
         {
             string source = NormalizeFolder(sourceFolder);
@@ -157,7 +154,11 @@ namespace ShareX
             migration.BlockInheritedDestinations(app, hotkeys);
             // Secondary destinations are unavailable in 22 and must never become a
             // fallback for a blocked destination, including a mixed 21/22 profile.
-            if (plan.Warnings.Count > 0) app.UseSecondaryUploaders = false;
+            if (migration.HasShareX22Settings && app.UseSecondaryUploaders)
+            {
+                app.UseSecondaryUploaders = false;
+                plan.Warnings.Add("UseSecondaryUploaders: turned off because part of this profile comes from ShareX 22.");
+            }
             ResetSourceFFmpeg(app.DefaultTaskSettings, source, plan, "DefaultTaskSettings");
             for (int i = 0; i < hotkeys.Hotkeys.Count; i++) ResetSourceFFmpeg(hotkeys.Hotkeys[i].TaskSettings, source, plan, $"Hotkeys[{i + 1}]");
             string captureFolder = reuseCaptureFolder ? SelectCaptureFolder(app, source, destination, plan) : null;

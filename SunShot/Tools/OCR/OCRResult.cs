@@ -156,11 +156,6 @@ namespace ShareX
             Notice = notice ?? "";
         }
 
-        public static OCRResult Empty(string engineDisplayName = "", long elapsedMilliseconds = 0, string notice = null)
-        {
-            return new OCRResult(Array.Empty<OCRTextRegion>(), engineDisplayName, elapsedMilliseconds, notice);
-        }
-
         public string GetText(bool singleLine = false, bool separateParagraphs = true)
         {
             if (Lines.Count == 0)

@@ -12,7 +12,7 @@
 #define MyAppRootDirectory "..\.."
 #define MyAppOutputDirectory MyAppRootDirectory + "\Output"
 #define MyAppReleaseDirectory MyAppRootDirectory + "\SunShot\bin\Release\" + RuntimeId
-#define MyAppFileName MyAppName + ".exe"
+#define MyAppFileName "SunShot.exe"
 #define MyAppFilePath MyAppReleaseDirectory + "\" + MyAppFileName
 #define MyAppVersion GetStringFileInfo(MyAppFilePath, "ProductVersion")
 #define MyAppPublisher "ShareX Team"

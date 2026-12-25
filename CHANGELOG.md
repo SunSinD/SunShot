@@ -1,5 +1,13 @@
 # Changes
 
+## 0.2.1 (2026-12-25)
+
+- Fixed Windows OCR fallback when the saved OCR language is uninstalled, stuck Space pan after focus loss, duplicate Vulkan fallback notices, oversized images falling back to CPU, and preserving fullwidth spaces in custom dictionaries.
+- Fixed hotkey settings changing saved uploaders when opened, and saved hotkey cleanup on the UI thread before backup export.
+- Fixed ShareX import size and record limit messages, kept secondary uploaders during unrelated warnings, and removed the duplicate confirmation prompt.
+- Fixed captures finishing during a backup being dropped from history, refreshed main window toolbar buttons after tasks finish, and respected DisableUpload in the auto upload label.
+- Moved custom OCR model folder scanning off the UI thread, updated remaining setup and Store manifests to SunShot.exe, tightened release path checks, and removed unused code.
+
 ## 0.2.0 (2026-11-28)
 
 - Built in offline OCR powered by PaddleOCR (PP OCRv6 small). It reads small text, code, French accents and symbols accurately without Windows language packs. Existing profiles switch to PaddleOCR automatically.

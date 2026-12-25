@@ -31,9 +31,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace ShareX
@@ -45,7 +45,7 @@ namespace ShareX
 
         private ToolStripDropDownItem tsmiImageFileUploaders, tsmiTextFileUploaders;
         private bool loaded;
-        private bool updatingOcrControls;
+        private int ocrModelHintRequest;
         private Label lblCaptureOCREngine;
         private ComboBox cbCaptureOCREngine;
         private CheckBox cbCaptureOCRUseGpu;
@@ -799,23 +799,25 @@ namespace ShareX
         private void cbOverrideFTPAccount_CheckedChanged(object sender, EventArgs e)
         {
             TaskSettings.OverrideFTP = cbOverrideFTPAccount.Checked;
+            if (loaded && TaskSettings.OverrideFTP) TaskSettings.FTPIndex = cbFTPAccounts.SelectedIndex;
             cbFTPAccounts.Enabled = TaskSettings.OverrideFTP;
         }
 
         private void cbFTPAccounts_SelectedIndexChanged(object sender, EventArgs e)
         {
-            TaskSettings.FTPIndex = cbFTPAccounts.SelectedIndex;
+            if (loaded) TaskSettings.FTPIndex = cbFTPAccounts.SelectedIndex;
         }
 
         private void cbOverrideCustomUploader_CheckedChanged(object sender, EventArgs e)
         {
             TaskSettings.OverrideCustomUploader = cbOverrideCustomUploader.Checked;
+            if (loaded && TaskSettings.OverrideCustomUploader) TaskSettings.CustomUploaderIndex = cbCustomUploaders.SelectedIndex;
             cbCustomUploaders.Enabled = TaskSettings.OverrideCustomUploader;
         }
 
         private void cbCustomUploaders_SelectedIndexChanged(object sender, EventArgs e)
         {
-            TaskSettings.CustomUploaderIndex = cbCustomUploaders.SelectedIndex;
+            if (loaded) TaskSettings.CustomUploaderIndex = cbCustomUploaders.SelectedIndex;
         }
 
         private void cbOverrideScreenshotsFolder_CheckedChanged(object sender, EventArgs e)
@@ -1405,13 +1407,10 @@ namespace ShareX
 
         private void BuildOCRSettingsTab()
         {
-            bool french = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr";
-            string L(string en, string fr) => french ? fr : en;
+            string L(string en, string fr) => SunShotUI.IsFrench ? fr : en;
 
             tpOCR.SuspendLayout();
             tpOCR.Controls.Clear();
-            btnCaptureOCRHelp.Visible = false;
-            btnCaptureOCRHelp.Enabled = false;
 
             TableLayoutPanel layout = new TableLayoutPanel
             {
@@ -1618,7 +1617,6 @@ namespace ShareX
         {
             OCROptions ocrOptions = TaskSettings.CaptureSettings.OCROptions;
             bool isPaddle = ocrOptions.Engine == OCREngine.PaddleOCR;
-            bool french = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr";
 
             cbCaptureOCRUseGpu.Enabled = isPaddle;
             lblCaptureOCRCustomModelFolder.Enabled = isPaddle;
@@ -1641,34 +1639,49 @@ namespace ShareX
             cbCaptureOCRSeparateParagraphs.Enabled = !ocrOptions.SingleLine;
             cbCaptureOCRAutoCopy.Enabled = !ocrOptions.Silent;
 
+            ocrModelHintRequest++;
+
             if (!isPaddle)
             {
-                lblCaptureOCRModelHint.Text = french
+                lblCaptureOCRModelHint.Text = SunShotUI.IsFrench
                     ? "Modèle PaddleOCR inactif lorsque Windows OCR est sélectionné."
                     : "PaddleOCR model is inactive while Windows OCR is selected.";
             }
             else if (string.IsNullOrWhiteSpace(ocrOptions.CustomModelFolder))
             {
-                lblCaptureOCRModelHint.Text = french
+                lblCaptureOCRModelHint.Text = SunShotUI.IsFrench
                     ? "Modèle utilisé : PP-OCRv6 small intégré"
                     : "Active model: built-in PP-OCRv6 small";
             }
             else
             {
-                PaddleOCREngineService.CustomModelPaths resolved = PaddleOCREngineService.ResolveCustomModelFolder(ocrOptions.CustomModelFolder, out string error);
-                if (resolved != null)
-                {
-                    string folderName = Path.GetFileName(ocrOptions.CustomModelFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                    lblCaptureOCRModelHint.Text = french
-                        ? $"Modèle personnalisé prêt ({folderName})"
-                        : $"Custom model ready ({folderName})";
-                }
-                else
-                {
-                    lblCaptureOCRModelHint.Text = french
-                        ? $"Dossier invalide (repli sur le modèle intégré) : {error}"
-                        : $"Invalid folder (will fall back to built-in model): {error}";
-                }
+                lblCaptureOCRModelHint.Text = SunShotUI.IsFrench ? "Vérification du dossier..." : "Checking folder...";
+                UpdateCustomModelHint(ocrOptions.CustomModelFolder);
+            }
+        }
+
+        private async void UpdateCustomModelHint(string folder)
+        {
+            int request = ocrModelHintRequest;
+            await Task.Delay(300);
+            if (request != ocrModelHintRequest || IsDisposed || Disposing) return;
+
+            string error = null;
+            PaddleOCREngineService.CustomModelPaths resolved = await Task.Run(() => PaddleOCREngineService.ResolveCustomModelFolder(folder, out error));
+            if (request != ocrModelHintRequest || IsDisposed || Disposing) return;
+
+            if (resolved != null)
+            {
+                string folderName = Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                lblCaptureOCRModelHint.Text = SunShotUI.IsFrench
+                    ? $"Modèle personnalisé prêt ({folderName})"
+                    : $"Custom model ready ({folderName})";
+            }
+            else
+            {
+                lblCaptureOCRModelHint.Text = SunShotUI.IsFrench
+                    ? $"Dossier invalide (repli sur le modèle intégré) : {error}"
+                    : $"Invalid folder (will fall back to built-in model): {error}";
             }
         }
 
@@ -1731,25 +1744,17 @@ namespace ShareX
 
         private void cbCaptureOCRSingleLine_CheckedChanged(object sender, EventArgs e)
         {
-            if (loaded && !updatingOcrControls)
+            if (loaded)
             {
-                updatingOcrControls = true;
-                try
-                {
-                    TaskSettings.CaptureSettings.OCROptions.SingleLine = cbCaptureOCRSingleLine.Checked;
-                    cbCaptureOCRSeparateParagraphs.Checked = !cbCaptureOCRSingleLine.Checked && TaskSettings.CaptureSettings.OCROptions.SeparateParagraphs;
-                }
-                finally
-                {
-                    updatingOcrControls = false;
-                }
+                TaskSettings.CaptureSettings.OCROptions.SingleLine = cbCaptureOCRSingleLine.Checked;
+                cbCaptureOCRSeparateParagraphs.Checked = !cbCaptureOCRSingleLine.Checked && TaskSettings.CaptureSettings.OCROptions.SeparateParagraphs;
                 UpdateOCRSettingsControls();
             }
         }
 
         private void cbCaptureOCRSeparateParagraphs_CheckedChanged(object sender, EventArgs e)
         {
-            if (loaded && !updatingOcrControls && !cbCaptureOCRSingleLine.Checked)
+            if (loaded && !cbCaptureOCRSingleLine.Checked)
             {
                 TaskSettings.CaptureSettings.OCROptions.SeparateParagraphs = cbCaptureOCRSeparateParagraphs.Checked;
             }
@@ -1761,10 +1766,6 @@ namespace ShareX
             {
                 TaskSettings.CaptureSettings.OCROptions.Language = lang.LanguageTag;
             }
-        }
-
-        private void btnCaptureOCRHelp_Click(object sender, EventArgs e)
-        {
         }
 
         private void cbCaptureOCRSilent_CheckedChanged(object sender, EventArgs e)

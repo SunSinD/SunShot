@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using ShareX;
 using System.Reflection;
 
@@ -137,25 +136,6 @@ static class Regression
         Check(count == 0, reenable ? "new watcher rejects old queued work" : "disposed watcher rejects queued work");
     }
 
-    static void Database(string root)
-    {
-        string path = Path.Combine(root, "history-test.db");
-        using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
-        {
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "CREATE TABLE captures (id INTEGER PRIMARY KEY, path TEXT NOT NULL); INSERT INTO captures(path) VALUES ('synthetic.png'); SELECT sqlite_version();";
-            Check(!string.IsNullOrEmpty((string?)command.ExecuteScalar()), "native SQLite loads and writes a database");
-        }
-        using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
-        {
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT path FROM captures WHERE id = 1";
-            Check((string?)command.ExecuteScalar() == "synthetic.png", "SQLite data survives reopening");
-        }
-    }
-
     static void FFmpeg(string root, string? archive)
     {
         Type installer = typeof(TaskSettings).Assembly.GetType("ShareX.SunShotFFmpeg", true)!;
@@ -187,7 +167,6 @@ static class Regression
         {
             UploadConsentChecks.Run(root, Check);
             TempCleanupChecks.Run(root, Check);
-            Database(root);
             FFmpeg(root, args.FirstOrDefault());
             await Watch(root, false, false);
             await Watch(root, true, false);

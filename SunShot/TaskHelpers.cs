@@ -292,9 +292,6 @@ namespace ShareX
                 case HotkeyType.VideoThumbnailer:
                     OpenVideoThumbnailer(safeTaskSettings);
                     break;
-                case HotkeyType.AnalyzeImage:
-                    AnalyzeImage(safeTaskSettings);
-                    break;
                 case HotkeyType.OCR:
                     if (!string.IsNullOrEmpty(filePath))
                     {
@@ -1702,15 +1699,6 @@ namespace ShareX
             new BingVisualSearchSharingService().CreateSharer(null, null).ShareURL(url);
         }
 
-        public static void AnalyzeImage(TaskSettings taskSettings = null)
-        {
-            // Kept for binary and settings compatibility with ShareX; SunShot has no AI action.
-        }
-
-        public static void AnalyzeImage(string filePath, TaskSettings taskSettings = null)
-        {
-        }
-
         public static async Task OCRImage(TaskSettings taskSettings = null)
         {
             if (taskSettings == null) taskSettings = TaskSettings.GetDefaultTaskSettings();
@@ -1930,14 +1918,6 @@ namespace ShareX
             if (!taskSettings.CaptureSettings.FFmpegOptions.OverrideCLIPath)
             {
                 return SunShotFFmpeg.EnsureAvailable(taskSettings.CaptureSettings.FFmpegOptions);
-            }
-
-            if (!Environment.Is64BitOperatingSystem && !taskSettings.CaptureSettings.FFmpegOptions.OverrideCLIPath)
-            {
-                MessageBox.Show(Resources.FFmpegOnlySupports64BitOperatingSystems,
-                    Program.AppName + " - " + Resources.FFmpegIsMissing, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-
-                return false;
             }
 
             string ffmpegPath = taskSettings.CaptureSettings.FFmpegOptions.FFmpegPath;
@@ -2489,8 +2469,6 @@ namespace ShareX
                 MessageBox.Show(Resources.ShareXIsUpToDate.Replace("ShareX", Program.AppName), Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
-
-        public static Task DownloadAppVeyorBuild() => DownloadDevBuild();
 
         public static Image GenerateQRCode(string text, int size)
         {

@@ -136,13 +136,33 @@ namespace ShareX
 
         private void Edit(HotkeySelectionControl selectionControl)
         {
-            TaskSettings taskSettings = selectionControl.HotkeySettings.TaskSettings;
-            taskSettings.SetDefaultSettings();
+            EditTaskSettings(selectionControl.HotkeySettings.TaskSettings, form => form.ShowDialog());
+            selectionControl.UpdateControls();
+        }
 
-            using (TaskSettingsForm taskSettingsForm = new TaskSettingsForm(taskSettings))
+        internal static void EditTaskSettings(TaskSettings taskSettings, Action<TaskSettingsForm> edit)
+        {
+            TaskSettings original = taskSettings.Copy();
+            taskSettings.SetDefaultSettings();
+            try
             {
-                taskSettingsForm.ShowDialog();
-                selectionControl.UpdateControls();
+                using TaskSettingsForm form = new TaskSettingsForm(taskSettings);
+                edit(form);
+            }
+            finally
+            {
+                if (taskSettings.UseDefaultAfterCaptureJob) taskSettings.AfterCaptureJob = original.AfterCaptureJob;
+                if (taskSettings.UseDefaultAfterUploadJob) taskSettings.AfterUploadJob = original.AfterUploadJob;
+                if (taskSettings.UseDefaultDestinations)
+                {
+                    taskSettings.ImageDestination = original.ImageDestination;
+                    taskSettings.ImageFileDestination = original.ImageFileDestination;
+                    taskSettings.TextDestination = original.TextDestination;
+                    taskSettings.TextFileDestination = original.TextFileDestination;
+                    taskSettings.FileDestination = original.FileDestination;
+                    taskSettings.URLShortenerDestination = original.URLShortenerDestination;
+                    taskSettings.URLSharingServiceDestination = original.URLSharingServiceDestination;
+                }
             }
         }
 
@@ -174,8 +194,7 @@ namespace ShareX
 
         private void btnAdd_Click(object sender, EventArgs e)
         {
-            HotkeySettings hotkeySettings = new HotkeySettings();
-            hotkeySettings.TaskSettings = TaskSettings.GetDefaultTaskSettings();
+            HotkeySettings hotkeySettings = new HotkeySettings(HotkeyType.None);
             manager.Hotkeys.Add(hotkeySettings);
             HotkeySelectionControl control = AddHotkeySelectionControl(hotkeySettings);
             control.Selected = true;

@@ -3,11 +3,8 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Windows.Forms;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Linq;
 using ShareX;
 using ShareX.HelpersLib;
@@ -23,6 +20,8 @@ internal static class OCRChecks
         CheckYamlDictionaryParser(root, check);
         CheckCustomModelResolution(root, check);
         CheckLocalizedForms(check);
+        CheckLanguageFallback(check);
+        CheckPreviewInput(check);
     }
 
     private static void CheckLegacyProfileUpgrade(string root, Action<bool, string> check)
@@ -114,6 +113,23 @@ internal static class OCRChecks
         opts.ScaleFactor = 99f;
         opts.Normalize();
         check(Math.Abs(opts.ScaleFactor - 4f) < 0.01f, "excessive scale factor clamps to 4.0");
+
+        opts.ServiceLinks = new List<ServiceLink> { null, new ServiceLink("Custom", "https://example.com/?q={0}") };
+        opts.SelectedServiceLink = 99;
+        OCROptions snapshot = opts.CloneSnapshot();
+        check(snapshot.ServiceLinks.Count == 1 && snapshot.SelectedServiceLink == 0 && opts.ServiceLinks.Count == 2,
+            "OCR snapshot removes null links and normalizes selection without mutating saved options");
+        snapshot.ServiceLinks[0].Name = "Changed";
+        snapshot.ServiceLinks[0].URL = "https://example.org/{0}";
+        snapshot.ServiceLinks.Clear();
+        check(opts.ServiceLinks[1].Name == "Custom" && opts.ServiceLinks[1].URL == "https://example.com/?q={0}",
+            "OCR snapshot isolates both the service list and mutable links");
+        opts.ServiceLinks.Clear();
+        opts.SelectedServiceLink = -1;
+        check(opts.CloneSnapshot().SelectedServiceLink == 0, "OCR snapshot normalizes an empty service list selection");
+        opts.ServiceLinks = null;
+        check(opts.CloneSnapshot().ServiceLinks.Count == OCROptions.DefaultServiceLinks.Count && opts.ServiceLinks == null,
+            "OCR snapshot restores null service defaults without mutating saved options");
     }
 
     private static void CheckFormattingAndParagraphs(Action<bool, string> check)
@@ -223,13 +239,14 @@ internal static class OCRChecks
     {
         string ymlPath = Path.Combine(root, "inference.yml");
         File.WriteAllText(ymlPath,
-            "Global:\n  model_name: PP-OCRv6_small_rec\nPostProcess:\n  name: CTCLabelDecode\n  character_dict:\n  - a\n  - \"\\u00E9\"\n  - \"\\U00000153\"\n  - \"\\x41\"\n  - ''''\n  - ' '\nOtherSection:\n  key: val\n",
+            "Global:\n  model_name: PP-OCRv6_small_rec\nPostProcess:\n  name: CTCLabelDecode\n  character_dict:\n  - a\n  - \"\\u00E9\"\n  - \"\\U00000153\"\n  - \"\\x41\"\n  - ''''\n  - ' '\n  - \u3000\nOtherSection:\n  key: val\n",
             Encoding.UTF8);
 
         byte[] bytes = PaddleOCREngineService.LoadDictionaryUtf8Bytes(ymlPath);
         string[] lines = Encoding.UTF8.GetString(bytes).TrimEnd('\n').Split('\n');
-        check(lines.Length == 6 && lines[0] == "a" && lines[1] == "é" && lines[2] == "œ" && lines[3] == "A" && lines[4] == "'" && lines[5] == " ",
+        check(lines.Length == 7 && lines[0] == "a" && lines[1] == "é" && lines[2] == "œ" && lines[3] == "A" && lines[4] == "'" && lines[5] == " ",
             "YAML character_dict parser decodes \\u, \\U, \\x escapes, quotes, and spaces");
+        check(lines[6] == "\u3000", "YAML character_dict parser keeps an unquoted ideographic space");
     }
 
     private static void CheckCustomModelResolution(string root, Action<bool, string> check)
@@ -295,7 +312,7 @@ internal static class OCRChecks
         try
         {
             // Verify forms construct cleanly even when Windows OCR reports zero language packs.
-            OCRHelper.WindowsBackend = new EmptyWindowsBackend();
+            OCRHelper.WindowsBackend = new StubWindowsBackend();
             using Bitmap sample = new Bitmap(160, 60);
 
             foreach (string lang in new[] { "en-US", "fr-CA" })
@@ -336,10 +353,59 @@ internal static class OCRChecks
         }
     }
 
-    private sealed class EmptyWindowsBackend : IWindowsOCRBackend
+    private static void CheckLanguageFallback(Action<bool, string> check)
+    {
+        IWindowsOCRBackend originalBackend = OCRHelper.WindowsBackend;
+        try
+        {
+            OCRHelper.WindowsBackend = new StubWindowsBackend(new OCRLanguage("Français (Canada)", "fr-CA"), new OCRLanguage("日本語", "ja"));
+            using Bitmap sample = new Bitmap(160, 60);
+
+            foreach ((string saved, string expected) in new[] { ("en", "fr-CA"), ("fr", "fr") })
+            {
+                OCROptions options = new OCROptions { Language = saved };
+                using OCRForm form = new OCRForm(sample, options);
+                check(options.Language == expected, $"OCRForm language option matches the selected Windows language ({saved})");
+            }
+        }
+        finally
+        {
+            OCRHelper.WindowsBackend = originalBackend;
+        }
+    }
+
+    private static void CheckPreviewInput(Action<bool, string> check)
+    {
+        const int WM_KILLFOCUS = 0x0008, WM_KEYDOWN = 0x0100, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202, WM_LBUTTONDBLCLK = 0x0203;
+
+        using Bitmap image = new Bitmap(400, 300);
+        using OCRPreviewControl preview = new OCRPreviewControl { Size = new Size(400, 300) };
+        preview.SetImage(image);
+        preview.SetRegions(new[] { new OCRTextRegion(new RectangleF(100, 100, 200, 100), "Region", 0.99f) });
+        int clicks = 0;
+        preview.RegionClicked += (s, e) => clicks++;
+
+        IntPtr center = (IntPtr)((150 << 16) | 200);
+        SendMessage(preview.Handle, WM_LBUTTONDOWN, (IntPtr)1, center);
+        SendMessage(preview.Handle, WM_LBUTTONUP, IntPtr.Zero, center);
+        SendMessage(preview.Handle, WM_LBUTTONDBLCLK, (IntPtr)1, center);
+        SendMessage(preview.Handle, WM_LBUTTONUP, IntPtr.Zero, center);
+        check(clicks == 1, "OCRPreviewControl double-click copies a region only once");
+
+        SendMessage(preview.Handle, WM_KEYDOWN, (IntPtr)Keys.Space, IntPtr.Zero);
+        SendMessage(preview.Handle, WM_KILLFOCUS, IntPtr.Zero, IntPtr.Zero);
+        SendMessage(preview.Handle, WM_LBUTTONDOWN, (IntPtr)1, center);
+        SendMessage(preview.Handle, WM_LBUTTONUP, IntPtr.Zero, center);
+        check(clicks == 2, "OCRPreviewControl leaves Space pan mode when focus is lost");
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    private sealed class StubWindowsBackend(params OCRLanguage[] languages) : IWindowsOCRBackend
     {
         public bool IsSupported => false;
-        public OCRLanguage[] GetAvailableLanguages() => Array.Empty<OCRLanguage>();
+        public OCRLanguage[] GetAvailableLanguages() => languages;
         public System.Threading.Tasks.Task<OCRResult> RecognizeAsync(Bitmap bmp, string languageTag, float scaleFactor, System.Threading.CancellationToken cancellationToken)
             => throw new InvalidOperationException("No Windows OCR backend");
     }

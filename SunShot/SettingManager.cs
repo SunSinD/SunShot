@@ -318,6 +318,8 @@ namespace ShareX
 
         public static void CleanupHotkeysConfig()
         {
+            if (HotkeysConfig == null) return;
+
             foreach (TaskSettings taskSettings in HotkeysConfig.Hotkeys.Select(x => x.TaskSettings))
             {
                 taskSettings.Cleanup();
@@ -328,6 +330,12 @@ namespace ShareX
         private static bool savesSuspended;
 
         public static void SaveAllSettings()
+        {
+            CleanupHotkeysConfig();
+            SaveAllConfigs();
+        }
+
+        private static void SaveAllConfigs()
         {
             lock (saveLock)
             {
@@ -358,18 +366,24 @@ namespace ShareX
         {
             lock (saveLock)
             {
-                if (!savesSuspended && HotkeysConfig != null)
-                {
-                    CleanupHotkeysConfig();
-                    HotkeysConfig.Save(HotkeysConfigFilePath);
-                }
+                if (!savesSuspended && HotkeysConfig != null) HotkeysConfig.Save(HotkeysConfigFilePath);
             }
         }
 
         public static void SaveApplicationConfigAsync() => Task.Run(SaveApplicationConfig);
         public static void SaveUploadersConfigAsync() => Task.Run(SaveUploadersConfig);
-        public static void SaveHotkeysConfigAsync() => Task.Run(SaveHotkeysConfig);
-        public static void SaveAllSettingsAsync() => Task.Run(SaveAllSettings);
+
+        public static void SaveHotkeysConfigAsync()
+        {
+            CleanupHotkeysConfig();
+            Task.Run(SaveHotkeysConfig);
+        }
+
+        public static void SaveAllSettingsAsync()
+        {
+            CleanupHotkeysConfig();
+            Task.Run(SaveAllConfigs);
+        }
 
         public static void ValidateImportDestination()
         {
@@ -380,19 +394,6 @@ namespace ShareX
         {
             if (!string.IsNullOrWhiteSpace(Settings.CustomHotkeysConfigPath) || !string.IsNullOrWhiteSpace(Settings.CustomUploadersConfigPath))
                 throw new InvalidDataException("Reset external hotkey or uploader paths to SunShot's profile before importing.");
-            string root = Path.GetFullPath(Program.PersonalFolder);
-            foreach (string path in new[] { root, BackupFolder, ApplicationConfigFilePath, HotkeysConfigFilePath, UploadersConfigFilePath })
-            {
-                for (string current = Path.GetFullPath(path); !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
-                {
-                    if ((File.Exists(current) || Directory.Exists(current)) && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                    {
-                        FileSystemInfo entry = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
-                        if (entry.LinkTarget != null)
-                            throw new InvalidDataException("SunShot profile files cannot be symbolic links or junctions during an import. Use a separate regular profile folder.");
-                    }
-                }
-            }
             foreach (string path in new[] { ApplicationConfigFilePath, HotkeysConfigFilePath, UploadersConfigFilePath })
             {
                 ShareXSettingsImportService.ValidateRegularTarget(path);
@@ -435,6 +436,14 @@ namespace ShareX
         }
 
         public static bool Export(string archivePath, bool settings, bool history)
+        {
+            lock (TaskManager.HistoryWriteSync)
+            {
+                return ExportCore(archivePath, settings, history);
+            }
+        }
+
+        private static bool ExportCore(string archivePath, bool settings, bool history)
         {
             MemoryStream msApplicationConfig = null, msUploadersConfig = null, msHotkeysConfig = null;
 

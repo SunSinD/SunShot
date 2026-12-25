@@ -1870,7 +1870,6 @@
             resources.ApplyResources(btnCaptureOCRHelp, "btnCaptureOCRHelp");
             btnCaptureOCRHelp.Name = "btnCaptureOCRHelp";
             btnCaptureOCRHelp.UseVisualStyleBackColor = true;
-            btnCaptureOCRHelp.Click += btnCaptureOCRHelp_Click;
             // 
             // cbCaptureOCRAutoCopy
             // 

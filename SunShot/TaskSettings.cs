@@ -162,6 +162,7 @@ namespace ShareX
         {
             TaskSettings taskSettings = new TaskSettings();
             taskSettings.SetDefaultSettings();
+            taskSettings.InheritCustomUploader();
             taskSettings.TaskSettingsReference = Program.DefaultTaskSettings;
             return taskSettings;
         }
@@ -180,12 +181,24 @@ namespace ShareX
             {
                 safeTaskSettings = taskSettings.Copy();
                 safeTaskSettings.SetDefaultSettings();
+                safeTaskSettings.InheritCustomUploader();
             }
 
             safeTaskSettings.TaskSettingsReference = taskSettings;
             safeTaskSettings.AfterCaptureJob &= ~AfterCaptureTasks.AnalyzeImage;
             if (safeTaskSettings.Job == HotkeyType.AnalyzeImage) safeTaskSettings.Job = HotkeyType.None;
             return safeTaskSettings;
+        }
+
+        private void InheritCustomUploader()
+        {
+            TaskSettings defaultTaskSettings = Program.DefaultTaskSettings;
+
+            if (UseDefaultDestinations && !OverrideCustomUploader && defaultTaskSettings != null && defaultTaskSettings.OverrideCustomUploader)
+            {
+                OverrideCustomUploader = true;
+                CustomUploaderIndex = defaultTaskSettings.CustomUploaderIndex;
+            }
         }
 
         public void SetDefaultSettings()
@@ -213,11 +226,6 @@ namespace ShareX
                     FileDestination = defaultTaskSettings.FileDestination;
                     URLShortenerDestination = defaultTaskSettings.URLShortenerDestination;
                     URLSharingServiceDestination = defaultTaskSettings.URLSharingServiceDestination;
-                    if (!OverrideCustomUploader && defaultTaskSettings.OverrideCustomUploader)
-                    {
-                        OverrideCustomUploader = true;
-                        CustomUploaderIndex = defaultTaskSettings.CustomUploaderIndex;
-                    }
                 }
 
                 if (UseDefaultGeneralSettings)

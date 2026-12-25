@@ -732,7 +732,6 @@
             tsmiAI.Image = Properties.Resources.robot;
             tsmiAI.Name = "tsmiAI";
             resources.ApplyResources(tsmiAI, "tsmiAI");
-            tsmiAI.Click += tsmiAI_Click;
             // 
             // tsmiOCR
             // 
@@ -1339,7 +1338,6 @@
             tsmiAnalyzeImage.Image = Properties.Resources.robot;
             tsmiAnalyzeImage.Name = "tsmiAnalyzeImage";
             resources.ApplyResources(tsmiAnalyzeImage, "tsmiAnalyzeImage");
-            tsmiAnalyzeImage.Click += tsmiAnalyzeImage_Click;
             // 
             // tsmiGoogleLens
             // 
@@ -1763,7 +1761,6 @@
             tsmiTrayAI.Image = Properties.Resources.robot;
             tsmiTrayAI.Name = "tsmiTrayAI";
             resources.ApplyResources(tsmiTrayAI, "tsmiTrayAI");
-            tsmiTrayAI.Click += tsmiAI_Click;
             // 
             // tsmiTrayOCR
             // 

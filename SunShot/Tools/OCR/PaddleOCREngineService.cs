@@ -117,8 +117,6 @@ namespace ShareX
 
         public bool IsLoaded => Volatile.Read(ref _current) != null;
 
-        public string ActiveEngineLabel => Volatile.Read(ref _current)?.DisplayName ?? "";
-
         public Task<OCRResult> RecognizeAsync(Bitmap bitmap, OCROptions options, CancellationToken cancellationToken = default)
         {
             if (bitmap == null) throw new ArgumentNullException(nameof(bitmap));
@@ -150,17 +148,16 @@ namespace ShareX
 
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    PaddleOcrResult rawResult = RunInferenceWithGpuFallback(loaded, bitmap, out string runtimeDisplayName, out string runtimeNotice);
+                    (PaddleOcrResult rawResult, LoadedEngine used) = RunInferenceWithGpuFallback(loaded, bitmap);
                     sw.Stop();
 
                     List<OCRTextRegion> regions = ConvertRegions(rawResult);
-                    string notice = CombineNotices(loaded.Notice, runtimeNotice);
 
                     return new OCRResult(
                         regions,
-                        runtimeDisplayName,
+                        used.DisplayName,
                         sw.ElapsedMilliseconds,
-                        notice,
+                        used.Notice,
                         OCRResult.DefaultMinScore);
                 }
                 finally
@@ -177,61 +174,6 @@ namespace ShareX
                     _gate.Release();
                 }
             }, cancellationToken);
-        }
-
-        public Task WarmupAsync(OCROptions options, CancellationToken cancellationToken = default)
-        {
-            OCROptions snapshot = options?.CloneSnapshot() ?? new OCROptions();
-
-            return Task.Run(async () =>
-            {
-                if (_shuttingDown || cancellationToken.IsCancellationRequested) return;
-                await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-                try
-                {
-                    if (_shuttingDown || cancellationToken.IsCancellationRequested)
-                    {
-                        if (_shuttingDown) DisposeCurrentLocked();
-                        return;
-                    }
-
-                    StopIdleTimer();
-                    EngineKey key = new EngineKey(snapshot.UseGpu, snapshot.CustomModelFolder);
-                    EnsureEngineLocked(key);
-                }
-                catch (Exception ex)
-                {
-                    DebugHelper.WriteException(ex, "OCR warmup failed.");
-                }
-                finally
-                {
-                    if (_shuttingDown)
-                    {
-                        DisposeCurrentLocked();
-                    }
-                    else
-                    {
-                        TouchIdleTimer();
-                    }
-
-                    _gate.Release();
-                }
-            }, cancellationToken);
-        }
-
-        public void UnloadNow()
-        {
-            if (_shuttingDown) return;
-            _gate.Wait();
-            try
-            {
-                StopIdleTimer();
-                DisposeCurrentLocked();
-            }
-            finally
-            {
-                _gate.Release();
-            }
         }
 
         public void Shutdown()
@@ -262,38 +204,14 @@ namespace ShareX
 
         public void Dispose()
         {
-            _shuttingDown = true;
-            try
-            {
-                _idleTimer.Dispose();
-            }
-            catch (ObjectDisposedException)
-            {
-            }
-
-            if (_gate.Wait(TimeSpan.FromSeconds(5)))
-            {
-                try
-                {
-                    DisposeCurrentLocked();
-                }
-                finally
-                {
-                    _gate.Release();
-                }
-
-                // Safe to dispose _gate only after we drained the active holder.
-                _gate.Dispose();
-            }
-            // If timed out while inference is still active, leave _gate alive so the worker's
-            // finally block can dispose the engine and release _gate without throwing.
+            Shutdown();
+            _idleTimer.Dispose();
         }
+
+        private static string L(string en, string fr) => SunShotUI.IsFrench ? fr : en;
 
         public static CustomModelPaths ResolveCustomModelFolder(string folder, out string error)
         {
-            bool french = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr";
-            string L(string en, string fr) => french ? fr : en;
-
             error = null;
             if (string.IsNullOrWhiteSpace(folder))
             {
@@ -407,9 +325,6 @@ namespace ShareX
 
         private LoadedEngine CreateEngine(EngineKey requestedKey, bool allowGpu)
         {
-            bool french = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr";
-            string L(string en, string fr) => french ? fr : en;
-
             string notice = "";
             bool hasCustom = !string.IsNullOrWhiteSpace(requestedKey.CustomModelFolder);
 
@@ -447,7 +362,6 @@ namespace ShareX
 
         private static PaddleOcrAll LoadBuiltInSmallModel(bool requestGpu, out bool usingAutoGpu, out string notice)
         {
-            bool french = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr";
             notice = "";
             if (requestGpu)
             {
@@ -460,9 +374,7 @@ namespace ShareX
                 catch (Exception ex)
                 {
                     DebugHelper.WriteException(ex, "GPU OCR initialization failed; falling back to CPU.");
-                    notice = french
-                        ? "Accélération GPU indisponible, utilisation du CPU."
-                        : "GPU acceleration unavailable; using CPU.";
+                    notice = L("GPU acceleration unavailable; using CPU.", "Accélération GPU indisponible, utilisation du CPU.");
                 }
             }
 
@@ -472,7 +384,6 @@ namespace ShareX
 
         private static PaddleOcrAll LoadCustomModel(CustomModelPaths paths, bool requestGpu, out bool usingAutoGpu, out string notice)
         {
-            bool french = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr";
             notice = "";
             bool hasCls = !string.IsNullOrEmpty(paths.ClassificationModelPath);
             byte[] dictBytes = LoadDictionaryUtf8Bytes(paths.DictionaryPath);
@@ -509,9 +420,7 @@ namespace ShareX
                 catch (Exception ex)
                 {
                     DebugHelper.WriteException(ex, "GPU custom OCR initialization failed; falling back to CPU.");
-                    notice = french
-                        ? "Accélération GPU indisponible pour ce modèle, utilisation du CPU."
-                        : "GPU acceleration unavailable for custom model; using CPU.";
+                    notice = L("GPU acceleration unavailable for custom model; using CPU.", "Accélération GPU indisponible pour ce modèle, utilisation du CPU.");
                 }
             }
 
@@ -565,47 +474,38 @@ namespace ShareX
             };
         }
 
-        private PaddleOcrResult RunInferenceWithGpuFallback(LoadedEngine loaded, Bitmap bitmap, out string displayName, out string notice)
-        {
-            displayName = loaded.DisplayName;
-            notice = "";
-
-            try
-            {
-                return RunInference(loaded.Engine, bitmap);
-            }
-            catch (Exception ex) when (loaded.UsingAutoGpuBackend)
-            {
-                bool french = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr";
-                DebugHelper.WriteException(ex, "GPU OCR inference failed; retrying on CPU.");
-
-                // Cache CPU fallback under the SAME requestedKey so subsequent requests do not
-                // keep reloading and hitting the failing GPU backend.
-                LoadedEngine cpuFallback = CreateEngine(loaded.RequestedKey, allowGpu: false);
-                string fallbackLabel = cpuFallback.DisplayName.Replace("(CPU)", "(CPU fallback)");
-                string fallbackNotice = CombineNotices(
-                    cpuFallback.Notice,
-                    french ? "Échec GPU, bascule sur le CPU." : "GPU inference failed; switched to CPU.");
-
-                LoadedEngine cached = new LoadedEngine(
-                    cpuFallback.Engine,
-                    loaded.RequestedKey,
-                    usingAutoGpuBackend: false,
-                    fallbackLabel,
-                    fallbackNotice);
-
-                DisposeCurrentLocked();
-                _current = cached;
-                displayName = cached.DisplayName;
-                notice = cached.Notice;
-                return RunInference(cached.Engine, bitmap);
-            }
-        }
-
-        private static PaddleOcrResult RunInference(PaddleOcrAll engine, Bitmap bitmap)
+        private (PaddleOcrResult Result, LoadedEngine Used) RunInferenceWithGpuFallback(LoadedEngine loaded, Bitmap bitmap)
         {
             return OCRBitmapAdapter.WithPixelBuffer(bitmap, (pixels, width, height, stride, format) =>
-                engine.Run(pixels, width, height, stride, format));
+            {
+                try
+                {
+                    return (loaded.Engine.Run(pixels, width, height, stride, format), loaded);
+                }
+                catch (Exception ex) when (loaded.UsingAutoGpuBackend)
+                {
+                    DebugHelper.WriteException(ex, "GPU OCR inference failed; retrying on CPU.");
+
+                    // Cache CPU fallback under the SAME requestedKey so subsequent requests do not
+                    // keep reloading and hitting the failing GPU backend.
+                    LoadedEngine cpuFallback = CreateEngine(loaded.RequestedKey, allowGpu: false);
+                    string fallbackLabel = cpuFallback.DisplayName.Replace("(CPU)", "(CPU fallback)");
+                    string fallbackNotice = CombineNotices(
+                        cpuFallback.Notice,
+                        L("GPU inference failed; switched to CPU.", "Échec GPU, bascule sur le CPU."));
+
+                    LoadedEngine cached = new LoadedEngine(
+                        cpuFallback.Engine,
+                        loaded.RequestedKey,
+                        usingAutoGpuBackend: false,
+                        fallbackLabel,
+                        fallbackNotice);
+
+                    DisposeCurrentLocked();
+                    _current = cached;
+                    return (cached.Engine.Run(pixels, width, height, stride, format), cached);
+                }
+            });
         }
 
         private static List<OCRTextRegion> ConvertRegions(PaddleOcrResult raw)
@@ -777,7 +677,7 @@ namespace ShareX
                     continue;
                 }
 
-                string value = trimmed.Length > 1 ? trimmed.Substring(1).TrimStart() : "";
+                string value = trimmed.Length > 1 ? trimmed.Substring(1).TrimStart(' ', '\t') : "";
                 chars.Add(UnquoteYamlScalar(value));
             }
 

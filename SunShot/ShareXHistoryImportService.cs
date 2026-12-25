@@ -21,6 +21,9 @@ namespace ShareX
         private const int MaximumRows = 50000;
         private const int MaximumField = 65536;
         private const string SourceError = "ShareX history could not be safely read. Close ShareX or database tools and retry, or clear Import capture history.";
+        private const string SizeError = "History exceeds the supported size limit or is empty.";
+        private const string RowsError = "History contains too many records for one import.";
+        private const string TextError = "History contains too much text for one import.";
         private const string DestinationError = "SunShot history is busy. Close history windows and database tools, then retry.";
         private static readonly string[] Fields = { "FileName", "FilePath", "DateTime", "Type", "Host", "URL", "ThumbnailURL", "DeletionURL", "ShortenedURL", "Tags" };
         private const string Schema = @"CREATE TABLE History (
@@ -70,7 +73,7 @@ Type TEXT, Host TEXT, URL TEXT, ThumbnailURL TEXT, DeletionURL TEXT, ShortenedUR
 
         internal static void ValidateSize(FileStream stream)
         {
-            if (stream.Length == 0 || stream.Length > MaximumInput) throw new InvalidDataException("History exceeds the supported size limit or is empty.");
+            if (stream.Length == 0 || stream.Length > MaximumInput) throw new InvalidDataException(SizeError);
         }
 
         internal static void ValidateDestination(string folder)
@@ -123,7 +126,7 @@ Type TEXT, Host TEXT, URL TEXT, ThumbnailURL TEXT, DeletionURL TEXT, ShortenedUR
                     Directory.Delete(temporary, true);
                 }
             }
-            catch (Exception error) when (error is IOException || error is InvalidDataException || error is SqliteException || error is JsonException ||
+            catch (Exception error) when (error is IOException || error is SqliteException || error is JsonException ||
                 error is UnauthorizedAccessException || error is ArgumentException || error is OverflowException || error is FormatException)
             {
                 throw new InvalidDataException(SourceError);
@@ -139,7 +142,7 @@ Type TEXT, Host TEXT, URL TEXT, ThumbnailURL TEXT, DeletionURL TEXT, ShortenedUR
             using FileStream database = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read);
             ValidateSize(database);
             using FileStream wal = File.Exists(source + "-wal") ? new FileStream(source + "-wal", FileMode.Open, FileAccess.Read, FileShare.Read) : null;
-            if (database.Length + (wal?.Length ?? 0) > MaximumInput) throw new InvalidDataException(SourceError);
+            if (database.Length + (wal?.Length ?? 0) > MaximumInput) throw new InvalidDataException(SizeError);
             byte[] header = new byte[100];
             database.ReadExactly(header);
             if (Encoding.ASCII.GetString(header, 0, 16) != "SQLite format 3\0" ||
@@ -259,14 +262,15 @@ Type TEXT, Host TEXT, URL TEXT, ThumbnailURL TEXT, DeletionURL TEXT, ShortenedUR
             using SqliteDataReader reader = command.ExecuteReader();
             while (reader.Read())
             {
-                if (++count > MaximumRows) throw new InvalidDataException("History contains too many records for one import.");
+                if (++count > MaximumRows) throw new InvalidDataException(RowsError);
                 string[] values = new string[Fields.Length];
                 for (int i = 0; i < values.Length; i++)
                 {
                     if (reader.IsDBNull(i * 2)) { values[i] = ""; continue; }
                     long length = reader.GetInt64(i * 2 + 1);
                     text += length;
-                    if (length > MaximumField || text > MaximumText || reader.GetFieldType(i * 2) != typeof(string)) throw new InvalidDataException(SourceError);
+                    if (text > MaximumText) throw new InvalidDataException(TextError);
+                    if (length > MaximumField || reader.GetFieldType(i * 2) != typeof(string)) throw new InvalidDataException(SourceError);
                     values[i] = reader.GetString(i * 2);
                 }
                 Row row = Normalize(values, incoming, ref clearedPaths, ref clearedUrls);
@@ -320,7 +324,7 @@ Type TEXT, Host TEXT, URL TEXT, ThumbnailURL TEXT, DeletionURL TEXT, ShortenedUR
         private static Payload ReadLegacy(string path, List<string> warnings)
         {
             using FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (stream.Length > MaximumText) throw new InvalidDataException(SourceError);
+            if (stream.Length > MaximumText) throw new InvalidDataException(TextError);
             using StreamReader input = new StreamReader(stream, Encoding.UTF8, true);
             // ShareX's legacy format is comma-separated objects without an array wrapper.
             string text = input.ReadToEnd();
@@ -332,7 +336,8 @@ Type TEXT, Host TEXT, URL TEXT, ThumbnailURL TEXT, DeletionURL TEXT, ShortenedUR
             long total = 0;
             while (reader.Read() && reader.TokenType != JsonToken.EndArray)
             {
-                if (++count > MaximumRows || reader.TokenType != JsonToken.StartObject) throw new InvalidDataException(SourceError);
+                if (++count > MaximumRows) throw new InvalidDataException(RowsError);
+                if (reader.TokenType != JsonToken.StartObject) throw new InvalidDataException(SourceError);
                 JObject obj = JObject.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
                 if (obj.Descendants().OfType<JProperty>().Any(p => p.Name.StartsWith("$", StringComparison.Ordinal))) throw new InvalidDataException(SourceError);
                 string[] values = new string[Fields.Length];
@@ -345,7 +350,8 @@ Type TEXT, Host TEXT, URL TEXT, ThumbnailURL TEXT, DeletionURL TEXT, ShortenedUR
                     else if (value.Type == JTokenType.String) values[i] = (string)value;
                     else { valid = false; values[i] = ""; }
                     total += values[i].Length;
-                    if (values[i].Length > MaximumField || total > MaximumText) throw new InvalidDataException(SourceError);
+                    if (total > MaximumText) throw new InvalidDataException(TextError);
+                    if (values[i].Length > MaximumField) throw new InvalidDataException(SourceError);
                 }
                 Row row = valid ? Normalize(values, true, ref clearedPaths, ref clearedUrls) : null;
                 if (row == null) invalid++; else rows.Add(row);

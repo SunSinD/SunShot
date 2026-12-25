@@ -41,16 +41,7 @@ namespace ShareX
             set => windowsBackend = value ?? new WindowsOCREngine();
         }
 
-        public static bool IsSupported => true;
-
-        public static bool IsWindowsOcrSupported => WindowsBackend.IsSupported;
-
         public static OCRLanguage[] AvailableLanguages => WindowsBackend.GetAvailableLanguages();
-
-        public static void ThrowIfNotSupported()
-        {
-            // Built-in PaddleOCR works offline on all supported Windows versions (Windows 10 2004+ x64).
-        }
 
         public static Task<OCRResult> Recognize(Bitmap bmp, OCROptions options = null, CancellationToken cancellationToken = default)
         {
@@ -71,29 +62,6 @@ namespace ShareX
             OCROptions snapshot = options?.CloneSnapshot() ?? new OCROptions();
             OCRResult result = await Recognize(bmp, snapshot, cancellationToken).ConfigureAwait(false);
             return result.GetText(snapshot.SingleLine, snapshot.SeparateParagraphs);
-        }
-
-        public static async Task<string> OCR(Bitmap bmp, string languageTag = "en", float scaleFactor = 1f, bool singleLine = false)
-        {
-            OCROptions options = new OCROptions
-            {
-                Engine = OCREngine.PaddleOCR,
-                Language = languageTag,
-                ScaleFactor = scaleFactor,
-                SingleLine = singleLine,
-                SeparateParagraphs = true
-            };
-
-            return await OCR(bmp, options).ConfigureAwait(false);
-        }
-
-        public static void WarmupInBackground(OCROptions options = null)
-        {
-            OCROptions snapshot = options?.CloneSnapshot() ?? new OCROptions();
-            if (snapshot.Engine == OCREngine.PaddleOCR)
-            {
-                _ = PaddleService.WarmupAsync(snapshot);
-            }
         }
 
         public static void Shutdown()

@@ -48,7 +48,7 @@ namespace ShareX
 
         private static int lastIconStatus = -1;
         private static readonly object historyAppendSync = new object();
-        private static readonly object historyWriteSync = new object();
+        internal static readonly object HistoryWriteSync = new object();
         private static int pendingHistoryAppends;
         private static bool historyAppendsSuspended;
 
@@ -422,6 +422,7 @@ namespace ShareX
                 {
                     StartTasks();
                     UpdateProgressUI();
+                    Program.MainForm.RefreshSunShotSelectionActions();
 
                     if (Program.Settings.SaveSettingsAfterTaskCompleted && !IsBusy)
                     {
@@ -529,19 +530,20 @@ namespace ShareX
 
         private static void AppendHistoryItemAsync(HistoryItem historyItem)
         {
-            HistoryManagerSQLite history;
             lock (historyAppendSync)
             {
                 if (historyAppendsSuspended) return;
-                history = Program.HistoryManager;
-                if (history == null) return;
                 pendingHistoryAppends++;
             }
             Task.Run(() =>
             {
                 try
                 {
-                    lock (historyWriteSync) history.AppendHistoryItem(historyItem);
+                    lock (HistoryWriteSync)
+                    {
+                        if (Program.HistoryManager != null) Program.HistoryManager.AppendHistoryItem(historyItem);
+                        else DebugHelper.WriteLine($"History is unavailable, item was not saved: {historyItem.FileName}");
+                    }
                 }
                 catch (Exception e)
                 {

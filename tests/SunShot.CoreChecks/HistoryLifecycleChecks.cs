@@ -95,6 +95,7 @@ internal static class HistoryLifecycleChecks
             properties[2].SetValue(null, new ShareX.UploadersLib.UploadersConfig());
             properties[3].SetValue(null, new HotkeysConfig());
             using var form = new MainForm();
+            CheckToolbarState(form, config, check);
             ready.Reset();
             properties[3].SetValue(null, null);
             var context = new StartupContext();
@@ -119,6 +120,39 @@ internal static class HistoryLifecycleChecks
             for (int i = 0; i < properties.Length; i++) properties[i].SetValue(null, originals[i]);
             if (wasReady) ready.Set(); else ready.Reset();
         }
+    }
+
+    private static void CheckToolbarState(MainForm form, ApplicationConfig config, Action<bool, string> check)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        T Field<T>(string name) => (T)typeof(MainForm).GetField(name, flags).GetValue(form);
+        void UpdateLabel() => typeof(MainForm).GetMethod("UpdateSunShotAfterCaptureState", flags).Invoke(form, null);
+        config.DefaultTaskSettings.AfterCaptureJob |= AfterCaptureTasks.UploadImageToHost;
+        UpdateLabel();
+        check(Field<ToolStripLabel>("tslSunAutoUpload").Text == SunShotUI.Text("AutoUploadOff"), "auto upload shows off while uploads are disabled");
+        config.DisableUpload = false;
+        UpdateLabel();
+        check(Field<ToolStripLabel>("tslSunAutoUpload").Text == SunShotUI.Text("AutoUploadOn"), "auto upload shows on when uploads are allowed");
+
+        string file = Path.Combine(Path.GetTempPath(), "sunshot-toolbar-" + Guid.NewGuid().ToString("N") + ".png");
+        File.WriteAllBytes(file, new byte[] { 1 });
+        try
+        {
+            using WorkerTask task = WorkerTask.CreateHistoryTask(new RecentTask { FilePath = file });
+            PropertyInfo status = typeof(WorkerTask).GetProperty("Status");
+            status.SetValue(task, TaskStatus.Working);
+            var selection = new UploadInfoManager();
+            typeof(MainForm).GetField("uim", flags).SetValue(form, selection);
+            selection.UpdateSelectedItems(new[] { task });
+            var buttons = new[] { "tsbSunCopy", "tsbSunSave", "tsbSunEdit", "tsbSunUpload" }.Select(Field<ToolStripButton>).ToArray();
+            form.RefreshSunShotSelectionActions();
+            check(buttons.All(x => !x.Enabled), "file buttons are off while the selected task works");
+            status.SetValue(task, TaskStatus.Completed);
+            form.RefreshSunShotSelectionActions();
+            check(buttons.All(x => x.Enabled), "file buttons turn on when the selected task finishes");
+        }
+        finally { File.Delete(file); }
+        config.DisableUpload = true;
     }
 
     private static void CheckImportedViews(Action<bool, string> check)
@@ -164,6 +198,17 @@ internal static class HistoryLifecycleChecks
         finally { Directory.Delete(root, true); }
     }
 
+    internal static void Link(string kind, string path, string target, Action<bool, string> check)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("powershell.exe")
+        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        start.ArgumentList.Add("-NoProfile"); start.ArgumentList.Add("-NonInteractive"); start.ArgumentList.Add("-Command");
+        start.ArgumentList.Add("New-Item -ItemType " + kind + " -Path '" + path.Replace("'", "''") + "' -Target '" + target.Replace("'", "''") + "' | Out-Null");
+        using var process = System.Diagnostics.Process.Start(start);
+        process.StandardOutput.ReadToEnd(); process.StandardError.ReadToEnd(); process.WaitForExit();
+        check(process.ExitCode == 0, "synthetic " + kind + " created");
+    }
+
     internal static void Run(string root, Action<bool, string> check)
     {
         const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
@@ -186,46 +231,30 @@ internal static class HistoryLifecycleChecks
             var config = new ApplicationConfig();
             settingsProperty.SetValue(null, config);
             MethodInfo validate = settings.GetMethod("ValidateImportDestination", flags);
+            bool Rejected()
+            {
+                try { validate.Invoke(null, null); return false; }
+                catch (TargetInvocationException error) when (error.InnerException is InvalidDataException) { return true; }
+            }
             foreach (bool hotkeys in new[] { true, false })
             {
                 config.CustomHotkeysConfigPath = hotkeys ? directory : "";
                 config.CustomUploadersConfigPath = hotkeys ? "" : directory;
-                bool rejected = false;
-                try { validate.Invoke(null, null); }
-                catch (TargetInvocationException error) when (error.InnerException is InvalidDataException) { rejected = true; }
-                check(rejected, "external " + (hotkeys ? "hotkey" : "uploader") + " config is rejected before import saves");
+                check(Rejected(), "external " + (hotkeys ? "hotkey" : "uploader") + " config is rejected before import saves");
             }
             config.CustomHotkeysConfigPath = config.CustomUploadersConfigPath = "";
-            bool accepted = false;
-            try { validate.Invoke(null, null); accepted = true; }
-            catch (TargetInvocationException) { }
-            check(accepted, "independent regular profile passes the pre-save guard");
+            check(!Rejected(), "independent regular profile passes the pre-save guard");
 
             string source = Path.Combine(root, "history-presave-source");
             Directory.CreateDirectory(source);
             string original = Path.Combine(source, "ApplicationConfig.json");
             File.WriteAllText(original, "unchanged-source");
             string temporary = Path.Combine(directory, "ApplicationConfig.json.temp");
-            void Link(string kind, string path, string target)
-            {
-                var start = new System.Diagnostics.ProcessStartInfo("powershell.exe")
-                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-                start.ArgumentList.Add("-NoProfile"); start.ArgumentList.Add("-NonInteractive"); start.ArgumentList.Add("-Command");
-                start.ArgumentList.Add("New-Item -ItemType " + kind + " -Path '" + path.Replace("'", "''") + "' -Target '" + target.Replace("'", "''") + "' | Out-Null");
-                using var process = System.Diagnostics.Process.Start(start);
-                process.StandardOutput.ReadToEnd(); process.StandardError.ReadToEnd(); process.WaitForExit();
-                check(process.ExitCode == 0, "synthetic pre-save " + kind + " created");
-            }
-            bool Rejected()
-            {
-                try { validate.Invoke(null, null); return false; }
-                catch (TargetInvocationException error) when (error.InnerException is InvalidDataException) { return true; }
-            }
-            Link("HardLink", temporary, original);
+            Link("HardLink", temporary, original, check);
             try { check(Rejected() && File.ReadAllText(original) == "unchanged-source", "pre-save guard rejects a temp hardlink without touching its source"); }
             finally { File.Delete(temporary); }
             string backupFolder = Path.Combine(directory, "Backup");
-            Link("Junction", backupFolder, source);
+            Link("Junction", backupFolder, source, check);
             try { check(Rejected() && File.ReadAllText(original) == "unchanged-source", "pre-save guard rejects a backup junction without touching source settings"); }
             finally { Directory.Delete(backupFolder); }
 
@@ -268,6 +297,22 @@ internal static class HistoryLifecycleChecks
             } });
             suspend.Invoke(null, null);
             check(history.GetHistoryItems().Count == 38, "failed import can resume history appends");
+            resume.Invoke(null, null);
+            lock (TaskManager.HistoryWriteSync)
+            {
+                historyProperty.SetValue(null, null);
+                append.Invoke(null, new object[] { new HistoryItem {
+                    FileName = "during-export.png", FilePath = Path.Combine(directory, "during-export.png"),
+                    DateTime = timestamp, Type = "Image"
+                } });
+                historyProperty.SetValue(null, history);
+            }
+            suspend.Invoke(null, null);
+            check(history.GetHistoryItems().Count == 39, "history entry added while a backup has history closed is kept");
+            string archive = Path.Combine(root, "history-backup.sxb");
+            check((bool)settings.GetMethod("Export", flags).Invoke(null, new object[] { archive, false, true }) && new FileInfo(archive).Length > 0, "history backup is written");
+            using var reopened = (HistoryManagerSQLite)historyProperty.GetValue(null);
+            check(!ReferenceEquals(reopened, history) && reopened.GetHistoryItems().Count == 39, "history reopens after a backup");
         }
         finally
         {

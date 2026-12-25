@@ -5,7 +5,6 @@ using ShareX.HelpersLib;
 using ShareX.HistoryLib;
 using System;
 using System.Drawing;
-using System.Globalization;
 using System.IO;
 using System.Diagnostics;
 using System.Linq;
@@ -19,9 +18,8 @@ namespace ShareX
         private readonly Button importButton;
         private readonly CheckBox includeHistory;
         private readonly CheckBox reuseCaptureFolder;
-        private readonly bool french = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr";
 
-        private string Localize(string english, string frenchText) => french ? frenchText : english;
+        private string Localize(string english, string frenchText) => SunShotUI.IsFrench ? frenchText : english;
 
         public ShareXSettingsImportForm()
         {
@@ -143,16 +141,11 @@ namespace ShareX
                     "Terminez les tâches en cours et fermez les fenêtres d’historique et les autres instances de SunShot avant l’importation."), Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            if (MessageBox.Show(this, Localize(
-                "Read the selected ShareX profile and prepare the import preview?",
-                "Lire le profil ShareX sélectionné et préparer l’aperçu de l’importation ?"),
-                Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
 
             importButton.Enabled = false;
             bool suspended = false;
             bool watchersSuspended = false;
             bool historySuspended = false;
-            bool historyClosed = false;
             HotkeyManager hotkeys = Program.HotkeyManager;
             bool originalIgnoreHotkeys = hotkeys?.IgnoreHotkeys ?? false;
             bool hotkeysSuspended = false;
@@ -178,7 +171,6 @@ namespace ShareX
                 {
                     TaskManager.SuspendHistoryAppendsForImport();
                     historySuspended = true;
-                    historyClosed = true;
                     SettingManager.HistoryClose();
                 }
                 string backup = ShareXSettingsImportService.Apply(plan);
@@ -208,7 +200,7 @@ namespace ShareX
                 bool historyUnavailable = false;
                 if (!needsRecovery)
                 {
-                    if (historyClosed)
+                    if (historySuspended)
                     {
                         try { SettingManager.HistoryConnect(); }
                         catch { historyUnavailable = true; }
